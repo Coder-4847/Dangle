@@ -33,7 +33,7 @@ window.Dangle = window.Dangle || {};
       const pts = b.vertices.map((v) => ({ x: v.x, y: v.y }));
       // Wobbly path for the outline; the exact polygon for the fill, so touching blocks meet with
       // no gap (the outline's outer half is what shows, so the silhouette still wobbles).
-      const path = C().toPath(C().wobble(pts, (seed++) * 7919, { amp: 1.7, radius: 5 }));
+      const path = C().toPath(C().wobble(pts, (seed++) * 7919, theme.flat ? { amp: 0, radius: 9 } : { amp: 1.7, radius: 5 }));
       const fillPath = new Path2D();
       pts.forEach((p, i) => (i ? fillPath.lineTo(p.x, p.y) : fillPath.moveTo(p.x, p.y)));
       fillPath.closePath();
@@ -68,7 +68,9 @@ window.Dangle = window.Dangle || {};
       res: Math.min(2, Math.max(1, dpr * 1.1)),
       tiles: new Map(), bytes: 0, rendered: 0,
       sprites: new Map(),
+      stains: Dangle.Splat ? Dangle.Splat.begin(W.level ? W.level.id : 'none') : [],
       far: buildFar(theme, ext, themeId),
+      far2: theme.far2 ? buildFar(Object.assign({}, theme, { far: theme.far2 }), ext, themeId + '-back') : null,
     };
     return layer;
   }
@@ -78,6 +80,7 @@ window.Dangle = window.Dangle || {};
     const t = L.theme;
     const hit = (bb) => bb.x1 > x0 && bb.x0 < x1 && bb.y1 > y0 && bb.y0 < y1;
     for (const it of L.scenery) if (it.back && hit(it.bbox)) Dangle.Scenery.draw(g, it, t);
+    if (t.flat) { paintFlat(g, L, hit); return; }
     // Outlines first, fills on top: only the outer half of each edge survives, so blocks that
     // touch merge into one shape with no seams.
     g.lineJoin = 'round';
@@ -111,6 +114,33 @@ window.Dangle = window.Dangle || {};
       g.fillStyle = C().grainPattern(g);
       g.fillRect(x0, y0, x1 - x0, y1 - y0);
       g.restore();
+    }
+  }
+
+  // Clean flat look: a solid shape with a darker underside and a bright top edge.
+  function paintFlat(g, L, hit) {
+    const t = L.theme;
+    for (const s of L.shapes) if (hit(s.bbox)) { g.save(); g.translate(0, 9); g.fillStyle = s.st.edge; g.fill(s.path); g.restore(); }
+    for (const s of L.shapes) {
+      if (!hit(s.bbox)) continue;
+      g.fillStyle = s.st.fill; g.fill(s.path);
+      if (!s.st.top) continue;
+      g.save(); g.clip(s.path); g.translate(s.cx, s.cy); g.rotate(s.angle);
+      g.fillStyle = s.st.top; g.fillRect(-s.w / 2, -s.h / 2 - 2, s.w, 13);
+      g.restore();
+    }
+    for (const sp of L.spikes) if (hit(sp.bbox)) { g.fillStyle = t.hazard; g.fill(sp.path); }
+  }
+
+  // Bake a paint splat into every tile it touches ('source-atop': it sticks to solid pixels only).
+  function stain(L, s) {
+    const reach = s.r * 2.4 + (s.drip || 0);
+    for (const tile of L.tiles.values()) {
+      if (!tile || s.x + reach < tile.x0 || s.x - reach > tile.x0 + tile.size || s.y + reach < tile.y0 || s.y - reach > tile.y0 + tile.size) continue;
+      const g = tile.canvas.getContext('2d');
+      g.globalCompositeOperation = 'source-atop';
+      Dangle.Splat.paint(g, s);
+      g.globalCompositeOperation = 'source-over';
     }
   }
 
@@ -161,6 +191,10 @@ window.Dangle = window.Dangle || {};
     const g = canvas.getContext('2d');
     g.setTransform(L.res, 0, 0, L.res, -x0 * L.res, -y0 * L.res);
     paint(g, L, x0, y0, x0 + size, y0 + size, true);
+    if (L.stains.length) {
+      g.globalCompositeOperation = 'source-atop';
+      for (const s of L.stains) if (s.x > x0 - 90 && s.x < x0 + size + 90 && s.y > y0 - 90 && s.y < y0 + size + 90) Dangle.Splat.paint(g, s);
+    }
     L.rendered++;
     return { canvas, x0, y0, size, bytes: px * px * 4 };
   }
@@ -243,7 +277,7 @@ window.Dangle = window.Dangle || {};
         g.stroke();
       } else if (st.top) { g.fillStyle = st.top; g.fillRect(-4, -8, w + 8, 8 + Math.min(12, h * 0.35)); }
       g.restore();
-      C().grain(g, -pad, -pad, w + 2 * pad, h + 2 * pad, 1);
+      if (!t.flat) C().grain(g, -pad, -pad, w + 2 * pad, h + 2 * pad, 1);
     });
     s.pad = pad;
     L.sprites.set(body.id, s);
@@ -277,14 +311,24 @@ window.Dangle = window.Dangle || {};
 
   // Parallax: far space scrolls at 35% of the camera and zooms less.
   function drawFar(ctx, L, cam, viewW, viewH, dpr) {
-    const k = 0.35, zs = 0.55 + 0.45 * cam.scale;
-    ctx.setTransform(zs * dpr, 0, 0, zs * dpr, (viewW / 2 - cam.x * k * zs) * dpr, (viewH / 2 - cam.y * k * zs + 120 * zs) * dpr);
-    ctx.fillStyle = L.far.color;
-    for (const p of L.far.shapes) ctx.fill(p);
+    if (L.theme.sun) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = L.theme.sun;
+      ctx.beginPath(); ctx.arc(viewW * 0.72 - cam.x * 0.02, viewH * 0.34 - cam.y * 0.02, viewH * 0.17, 0, Math.PI * 2); ctx.fill();
+    }
+    if (L.far2) farPlane(ctx, L.far2, cam, 0.16, -90, viewW, viewH, dpr);
+    farPlane(ctx, L.far, cam, 0.35, 0, viewW, viewH, dpr);
+  }
+
+  function farPlane(ctx, far, cam, k, lift, viewW, viewH, dpr) {
+    const zs = 0.55 + 0.45 * cam.scale;
+    ctx.setTransform(zs * dpr, 0, 0, zs * dpr, (viewW / 2 - cam.x * k * zs) * dpr, (viewH / 2 - cam.y * k * zs + (120 + lift) * zs) * dpr);
+    ctx.fillStyle = far.color;
+    for (const p of far.shapes) ctx.fill(p);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = L.far.color;
-    const horizon = viewH / 2 - (cam.y * k - FAR_BASE) * zs + 120 * zs;
-    if (L.far.ground && horizon < viewH) ctx.fillRect(0, Math.max(0, horizon), viewW, viewH - Math.max(0, horizon));
+    ctx.fillStyle = far.color;
+    const horizon = viewH / 2 - (cam.y * k - FAR_BASE) * zs + (120 + lift) * zs;
+    if (far.ground && horizon < viewH) ctx.fillRect(0, Math.max(0, horizon), viewW, viewH - Math.max(0, horizon));
   }
 
   // Far layer only (menus): cached per theme.
@@ -297,5 +341,5 @@ window.Dangle = window.Dangle || {};
     return farCache[themeId];
   }
 
-  Dangle.LevelLayer = { build, draw, dispose, spriteFor, drawFar, farOnly, TILE };
+  Dangle.LevelLayer = { build, draw, stain, dispose, spriteFor, drawFar, farOnly, TILE };
 })();

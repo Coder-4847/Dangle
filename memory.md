@@ -1,5 +1,8 @@
 # Dangle: project memory (handoff for a fresh session)
 
+> **Outdated in part.** The game is being remade in 3 phases: read the top of `PROGRESS.md` and `CLAUDE.md` first. Section 6's stick semantics
+> and tuned values are superseded.
+
 Read this first, then `CLAUDE.md` (rules + folder map), then `PROGRESS.md` (long log of every phase and every
 tuned number), then only the section of `docs/MASTER_PROMPT.md` for the phase you are starting.
 Written at the end of Phase 10 (updated from the Phase 5 version). Nothing has been pushed anywhere (no remote exists

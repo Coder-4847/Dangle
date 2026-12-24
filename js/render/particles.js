@@ -5,7 +5,7 @@ window.Dangle = window.Dangle || {};
 
 (function () {
   const MAX = 600;
-  const DUST = 0, SPARKLE = 1, CONFETTI = 2, RING = 3, PUFF = 4;
+  const DUST = 0, SPARKLE = 1, CONFETTI = 2, RING = 3, PUFF = 4, TRAIL = 5;
   const pool = [];
   for (let i = 0; i < MAX; i++) pool.push({ on: false, type: 0, x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 1, size: 1, rot: 0, vr: 0, color: '#fff' });
   let next = 0;
@@ -45,12 +45,23 @@ window.Dangle = window.Dangle || {};
     if (impact > 1100) shake(Math.min(9, (impact - 1100) / 90));
   }
 
+  // Fading dots behind a fast fling, spaced by time so they look the same at any refresh rate.
+  let trailT = 0;
+  function trail(x, y, color, dt) {
+    trailT += dt;
+    if (trailT < 0.016) return;
+    trailT = 0;
+    spawn(TRAIL, x, y, 0, 0, 0.38, 15, color);
+  }
+
   function consume(W) {
     const L = W.level;
     if (!L) return;
     const colorOf = (i) => { const p = W.players[i]; return p && p.look && p.look.body ? p.look.body : '#f2a03d'; };
     for (const e of L.events) {
       if (e.type === 'death') { burst(PUFF, e.x, e.y, 14, 260, 0.55, 9, colorOf(e.player)); burst(DUST, e.x, e.y, 6, 120, 0.6, 8, 'rgba(120,110,100,1)'); shake(5); }
+      else if (e.type === 'fling') { spawn(RING, e.x, e.y, 0, 0, 0.35, 8, '#ffffff'); burst(SPARKLE, e.x, e.y, 6, 260, 0.45, 6, colorOf(e.player)); shake(2); }
+      else if (e.type === 'grab') burst(DUST, e.x, e.y, 3, 90, 0.3, 4, '#ffffff');
       else if (e.type === 'revive') { spawn(RING, e.x, e.y, 0, 0, 0.45, 8, colorOf(e.player)); burst(SPARKLE, e.x, e.y, 8, 160, 0.5, 5, '#ffffff'); }
       else if (e.type === 'checkpoint') { burst(SPARKLE, e.x + 20, e.y - 70, 16, 220, 0.8, 6, Dangle.Themes.get(W.themeId).accent); spawn(RING, e.x, e.y - 60, 0, 0, 0.5, 10, '#ffffff'); }
       else if (e.type === 'bounce') { burst(DUST, e.x, e.y - 2, 5, 110, 0.4, 6, 'rgba(255,255,255,1)', true); }
@@ -109,6 +120,7 @@ window.Dangle = window.Dangle || {};
       ctx.globalAlpha = p.type === CONFETTI ? Math.min(1, (1 - u) * 3) : 1 - u;
       ctx.fillStyle = p.color;
       if (p.type === DUST) { ctx.globalAlpha *= 0.45; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 + u * 1.4), 0, Math.PI * 2); ctx.fill(); }
+      else if (p.type === TRAIL) { ctx.globalAlpha = 0.45 * (1 - u); ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - u * 0.8), 0, Math.PI * 2); ctx.fill(); }
       else if (p.type === PUFF) { ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - u * 0.6), 0, Math.PI * 2); ctx.fill(); }
       else if (p.type === SPARKLE) star(ctx, p.x, p.y, p.size * (1 - u * 0.5), p.rot);
       else if (p.type === CONFETTI) {
@@ -126,5 +138,5 @@ window.Dangle = window.Dangle || {};
   function reset() { for (const p of pool) p.on = false; shakeAmt = 0; }
   function count() { let n = 0; for (const p of pool) if (p.on) n++; return n; }
 
-  Dangle.Fx = { consume, update, draw, land, shake, shakeOffset, reset, count };
+  Dangle.Fx = { consume, update, draw, land, trail, shake, shakeOffset, reset, count };
 })();

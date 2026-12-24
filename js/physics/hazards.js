@@ -65,7 +65,7 @@ window.Dangle = window.Dangle || {};
     return false;
   }
 
-  const probe = M.Bodies.circle(0, 0, 26);
+  const probe = M.Bodies.circle(0, 0, Dangle.config.HEAD_RADIUS + 2);
   function spotFree(W, x, y) {
     M.Body.setPosition(probe, { x, y });
     for (const b of W.drawables) {
@@ -82,7 +82,8 @@ window.Dangle = window.Dangle || {};
   function respawnPoint(W, p) {
     const L = W.level;
     const c = cfg();
-    const cp = L.checkpoint >= 0 ? L.spec.checkpoints[L.checkpoint].spawns[p.index % 2] : L.spec.spawns[p.index % 2];
+    const at = L.checkpoint >= 0 ? L.spec.checkpoints[L.checkpoint].spawns : L.spec.spawns;
+    const cp = at[p.index % at.length];
     const need = progress(L, cp.x, cp.y) + c.PARTNER_SPAWN_LEAD * c.REACH;
     for (const q of W.players) {
       if (q === p || q.dead) continue;
@@ -90,7 +91,7 @@ window.Dangle = window.Dangle || {};
       if (progress(L, h.x, h.y) < need || !grounded(W, q)) continue;
       const off = 2 * c.HEAD_RADIUS + 12;
       // Test (and use) a spot a little above the partner's head height: a head resting on the floor is exactly one
-      // radius above it, so a probe at the same height (radius 26 > 24) would always touch the floor.
+      // radius above it, so a probe at the same height (radius is 2 px bigger) would always touch the floor.
       for (const dx of [off, -off]) {
         if (spotFree(W, h.x + dx, h.y - 6)) return { x: h.x + dx, y: h.y - 6, partner: true };
       }

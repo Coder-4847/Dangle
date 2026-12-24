@@ -3,6 +3,11 @@
 2D physics co-op platformer (browser, Canvas 2D, Matter.js). A blobby head with two stretchy arms: grab, swing, heave, fling. Inspired by the *formula* of Heave Ho; **no reuse** of its name, art, audio or characters.
 Modes: Solo + local Co-op (2 players). 10 campaigns per mode: campaigns 1-5 = 5 levels, 6-10 = 10 levels (75/mode, 150 total). Fully offline static site, no build step.
 
+**THE REMAKE (current work, overrides older notes below):** the user is having the game rebuilt in 3 phases: 1 feel + characters (done),
+2 new flat art, new UI, ~40 handmade one-screen levels in 8 worlds replacing all 150, 1-4 players, 3 silly features (poop button, coins,
+pest bird, minigames), audio, launch. Plan and status: top of `PROGRESS.md`. Stop after each phase and wait. Work on the session's branch;
+`main` (= the live site) is only updated in remake Phase 3.
+
 **Fresh session? Read `memory.md` first** (full handoff: state, decisions, gotchas, what's next), then this file.
 Full spec: `docs/MASTER_PROMPT.md` (read only the section for the current phase; grep/offset, never the whole file).
 Progress log: `PROGRESS.md`. Reference art (mood only, gitignored): `reference/`.
@@ -17,13 +22,16 @@ js/physics/ world player grab surfaces hazards(rules: death/respawn, tides, goal
 js/levels/  builder segments segments-coop levels(registry+compile) themes campaigns(table) solo-campaigns + solo-campaigns-2 coop-campaigns + coop-campaigns-2 (all 150 real, 1-10)
             loader test-levels sandbox
 js/render/  crayon(wobble, grain, sprites) level-layer(pre-rendered static tiles, far layer) scenery characters(head/glove sprites)
+            faces(expressions: choose + draw) splat(paint drops baked into tiles)
             draw-world(movers, crates, ropes) draw-level(flags, liquids, darkness) draw-player particles(Fx + shake)
 js/ui/      type widgets scene menus(manager) screens screens-play(all menu screens) hud; tuning+debug (dev)
 js/dev/     stress (physics stress scenarios) stress-ui (?stress=1 table, ?stress=<name> live)
 js/game.js                entry point
 tools/sim-test.js         headless stress run [scenario] (must stay all-PASS); energy-probe.js: which step part adds energy
 tools/check-all.js        runs ALL checks below; must stay green (run before every commit)
+tools/playground-test.js  scripted player beats js/levels/playground.js (also drives the page for screenshots)
 tools/lint-levels.js      level linter (--selftest guards the linter)   tools/level-smoke.js  load/finish/respawn/unload/20 restarts
+(gap-bots, segment-bots, level-bot, coop-bots script the OLD inverted stick: retired from check-all, go with the old levels in Phase 2)
 tools/bots.js             scripted one-player policies (crawl, climb, drop, ropes, beams, ice, crates); segment-bots.js (obstacles at
                           their limits, --probe beyond), coop-bots.js (two-player policies) and level-bot.js (every
                           obstacle of every authored level)
@@ -39,10 +47,14 @@ tools/progress-test.js    saves + unlock rules   tools/serve.py  no-cache dev se
 - Dev flags: `?dev=1` (unlock all, debug overlay, `L` next level, `R` restart), backtick toggles debug overlay.
 
 ## Physics rules (Phase 2, see PROGRESS.md for why)
+- **The stick means "go this way".** Free hand: reaches there. Gripping hand: drives the BODY there (`gripForce`: per-axis, sideways too weak
+  to hold you out level, so you must swing). Anchored/standing and holding an unanchored friend or crate: heaves THEM there.
+- Free hands never carry weight: past `SLIP_STRETCH` they stop colliding (`slipHands`). A well-timed release gets `FLING_BOOST`.
 - Matter friction is OFF for players (warm-started = viscous). Heads/hands use `Player.floorFriction` (floors only).
 - Head body never rotates (infinite inertia); face tilt is cosmetic (`p.tilt`).
 - Arm length limit = one-sided `maxOnly` constraint inside Matter's solver (patched in world.js).
-- Every arm force has an equal/opposite reaction on the head. Never add one-sided forces to players.
+- Every arm force has a reaction: on the head, on the other hand if it has an anchor grip (brace), or on the floor when standing. The only
+  deliberate exceptions are small and airborne: `AIR_STEER`, `AIR_REACTION`, `FLING_BOOST`.
 - Art is read-only: render code never writes physics state (cosmetic state lives in render-side WeakMaps).
 - Levels are data: segments (js/levels/segments.js) -> spec (plain JSON) -> loader -> world. New segment = add fn + lint rule + smoke coverage. Distances in REACH units.
 - Editing files with python on this machine: always `io.open(..., encoding='utf-8')` (default is cp1252).

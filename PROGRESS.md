@@ -1,5 +1,25 @@
 # Progress log
 
+## THE REMAKE (3 phases, requested after Phase 11)
+Goal: a polished, funny, brand-new-feeling game in the spirit of Heave Ho (its formula only: original name, art, characters, levels, audio).
+1. **Feel and characters** (done, below). 2. **New look, new UI everywhere, ~40 handmade levels in 8 worlds** (each with its own toy: wheels,
+hooks, crumbling blocks, cannons, conveyors, ice, balloons, trains), 1-4 players, old 150 levels + their bots deleted, saves reset.
+3. **Silliness and launch**: poop button (boost, splat, slippery, chili rocket), golden coin + unlockable cosmetics, coin-stealing bird,
+minigames (Coin Scramble, Basketball, Last One Hanging), taunt, awards, music, full QA, push to main, check the live site, send the link.
+
+### Remake Phase 1: feel and characters (done)
+- **Controls un-inverted**: while hanging, stick right used to push you LEFT while the free hand reached right. Now the stick is always "go this
+  way" (see CLAUDE.md physics rules). Pulls are per axis; pumping along the swing passes 90 degrees in ~2 s.
+- Head 24 -> 20 px, reach 130 -> 150 px, hands 11 -> 10. Free arms were overdamped (hand-relative ratio ~1.85): now 90% of reach in ~0.18 s.
+- Crawl ~60 -> ~375 px/s; 2.4R wall in ~1.1 s. Heave a hanging friend 2.5R up; grab friends by the arm; fling boost; light air steering.
+- Forgiveness: grab tolerance 13, buffer/coyote 0.12 s. Respawn 0.6 / 0.9 s. Kill plane 420 px.
+- Flat characters, live hands (open / half / fist), noodle arms, 9 faces (`faces.js`), paint splats that stay through restarts (`splat.js`),
+  splat / yelp / whee sounds. `playground` level (hand-placed via `def.build`) in the first draft of the flat style (`theme.flat`).
+- Bugs found by the new bot and tests: hanging by un-gripped hands, standing creep, partner-respawn probe bigger than the new head.
+- Tests: stress inputs rewritten for the new stick, plus reach, crawl, liftFriend, grabArm, noHook. `chain` now judges a 0.25 s mean energy
+  (rope whip trades energy for a few steps). `ledgeHeave` / `climb` / `fling` got wider ground. Old-control bots no longer run.
+- Needs human hands: how it feels on a real gamepad/keyboard, sound balance, old levels (not re-proven beatable with the new physics).
+
 Short entries only: what was built, what was tuned, known issues, constants changed.
 
 ## Phase 0 — Project setup (done)

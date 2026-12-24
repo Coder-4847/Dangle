@@ -113,10 +113,24 @@ Dangle.Audio = (function () {
     const k = Math.min(1, impact / 1400);
     tone(95 - k * 30, { type: 'sine', gain: 0.16 + k * 0.16, attack: 0.002, decay: 0.13 + k * 0.06 });
   }
+  // Wet splat: a low slap, a squelch sweeping down, and a few drips landing after it.
   function death() {
-    burst({ gain: 0.22, attack: 0.001, decay: 0.11, filter: { type: 'lowpass', freq: 900, glideTo: 220, q: 0.8 } });
-    tone(170, { type: 'sine', gain: 0.2, attack: 0.003, decay: 0.3, glideTo: 65, delay: 0.02 });
+    burst({ gain: 0.34, attack: 0.001, decay: 0.16, filter: { type: 'lowpass', freq: 1500, glideTo: 160, q: 3 } });
+    tone(150, { type: 'sine', gain: 0.34, attack: 0.002, decay: 0.2, glideTo: 45 });
+    for (let i = 0; i < 4; i++) tone(500 + Math.random() * 500, { type: 'sine', gain: 0.06, attack: 0.002, decay: 0.06, glideTo: 1300, delay: 0.16 + i * 0.07 + Math.random() * 0.04 });
   }
+  // Little cartoon voices, pitched per player: a buzzy tone through a vowel-like filter.
+  const PITCH = [1, 1.28, 0.8, 1.5];
+  function voice(i, f0, f1, len, v0, v1, gain) {
+    const k = PITCH[i % 4] * (0.95 + Math.random() * 0.1);
+    tone(f0 * k, { type: 'sawtooth', gain, attack: 0.03, decay: len, glideTo: f1 * k, filter: { type: 'bandpass', freq: v0, glideTo: v1, q: 3.5 } });
+  }
+  function yelp(i) { voice(i, 520, 250, 0.5, 1100, 700, 0.3); }              // waaah, falling
+  function whee(i) {
+    burst({ gain: 0.2, attack: 0.02, decay: 0.3, filter: { type: 'bandpass', freq: 500, glideTo: 1900, q: 0.8 } });
+    voice(i, 330, 720, 0.4, 700, 1900, 0.26);
+  }
+  function hup(i) { voice(i, 170, 230, 0.12, 600, 900, 0.22); }              // effort when heaving a friend
   function revive() {
     tone(520, { type: 'sine', gain: 0.16, attack: 0.006, decay: 0.14, glideTo: 700 });
   }
@@ -140,6 +154,7 @@ Dangle.Audio = (function () {
     if (!L || !ready()) return;
     for (const e of L.events) {
       if (e.type === 'death') death();
+      else if (e.type === 'fling') whee(e.player);
       else if (e.type === 'revive') revive();
       else if (e.type === 'checkpoint') checkpoint();
       else if (e.type === 'bounce') bounce();
@@ -149,5 +164,5 @@ Dangle.Audio = (function () {
     }
   }
 
-  return { setVolume, suspend, resume, consume, land, creak, uiMove, uiConfirm, uiBack };
+  return { setVolume, suspend, resume, consume, land, creak, yelp, hup, uiMove, uiConfirm, uiBack };
 })();

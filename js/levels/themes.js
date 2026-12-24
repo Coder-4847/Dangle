@@ -7,6 +7,9 @@ window.Dangle = window.Dangle || {};
 
 (function () {
   const T = {
+    // flat: clean shapes with no crayon grain or wobble (the direction for the whole game).
+    play: { name: 'Playground', flat: true, bg: '#ffd9a0', sun: '#fff0c9', ground: ['#3b3a6b', '#2a2950'], top: '#ff6f61', ice: ['#bfe9ff', '#7cc3e8'], far: '#f7a884', far2: '#fcc391',
+      hazard: '#ff3d5a', water: '#38b6d8', accent: '#19b99a', post: '#2a2950', scenery: [], sc: ['#19b99a', '#ffd23f', '#ff6f61'] },
     meadow: { name: 'Sunny Meadow', ground: ['#9fcf85', '#4f8a4a'], top: '#c3e396', ice: ['#d6ecf3', '#7fa8bd'], far: '#ecebc8',
       hazard: '#e8604f', water: '#5aa9d6', accent: '#f26b5b', post: '#7a5434', scenery: ['tuft', 'flower', 'tuft', 'bush'], sc: ['#6fae5c', '#f4d35e', '#f29ab6'] },
     bamboo: { name: 'Bamboo Grove', ground: ['#a9c47f', '#5e7a3a'], top: '#cadd98', ice: ['#d6ecf3', '#7fa8bd'], far: '#e3e9c9',

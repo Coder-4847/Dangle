@@ -26,20 +26,10 @@ window.Dangle = window.Dangle || {};
     for (const b of bodies) { e += 0.5 * b.mass * (vx(b) ** 2 + vy(b) ** 2) - b.mass * g * b.position.y; m += b.mass; }
     return e / (m * g * cfg().REACH);
   }
-  // Swing pump: stick halfway between "against the motion" and "toward the grip". The gripping
-  // arm then shoves the head along the swing while keeping the arm loaded (no inelastic snap
-  // at the bottom). Found by a policy sweep: ~830 px/s and full loops within a few seconds.
+  // Swing pump, the way a person does it: push the stick the way you are already swinging.
   function pump(p, l, r) {
-    const v = speed(p.head);
-    const g = p.grab[0].pin ? p.hands[0] : p.hands[1];
-    const dx = g.position.x - p.head.position.x;
-    const dy = g.position.y - p.head.position.y;
-    const d = Math.hypot(dx, dy) || 1;
-    if (v < 30) { set(p, 1, 0, l, r); return; }
-    const ax = -vx(p.head) / v + dx / d;
-    const ay = -vy(p.head) / v + dy / d;
-    const m = Math.hypot(ax, ay) || 1;
-    set(p, ax / m, ay / m, l, r);
+    const v = vx(p.head);
+    set(p, Math.abs(v) < 12 ? (p.input.aimX || 1) : Math.sign(v), 0, l, r);
   }
   function gripTo(g, bodyKind) { return g.pin && (!bodyKind || g.target.dg.kind === bodyKind); }
 
@@ -82,7 +72,7 @@ window.Dangle = window.Dangle || {};
     },
     {
       name: 'pumpSwing',
-      desc: 'One hand on a bar, pump by pushing against the swing: must swing above the bar.',
+      desc: 'One hand on a bar, pump by pushing along the swing: must swing above the bar.',
       seconds: 7,
       build() {
         const W = Dangle.World.create(); S().block(W, -30, 0, 60, 24, 'ground'); ground(W, -800, 800, 900);
@@ -105,7 +95,7 @@ window.Dangle = window.Dangle || {};
       desc: 'Pump a one-hand swing, let go just past the bottom: a long, clean flight.',
       seconds: 9,
       build() {
-        const W = Dangle.World.create(); S().block(W, -30, 0, 60, 24, 'ground'); ground(W, -1500, 2500, 600);
+        const W = Dangle.World.create(); S().block(W, -30, 0, 60, 24, 'ground'); ground(W, -5000, 5000, 600);
         const p = player(W, 0, 0, 150); teleport(p.hands[1], 0, 35); return W;
       },
       input(W, s, t) {
@@ -141,7 +131,7 @@ window.Dangle = window.Dangle || {};
       desc: 'Hand-over-hand up a 360 px wall (stick up, alternate grabs) and over the top.',
       seconds: 12,
       build() {
-        const W = Dangle.World.create(); ground(W, -800, 1200, 600); S().block(W, 0, 240, 500, 360, 'ground');
+        const W = Dangle.World.create(); ground(W, -800, 1200, 600); S().block(W, 0, 240, 3000, 360, 'ground');
         player(W, 0, -60, 570); return W;
       },
       input(W, s, t) {
@@ -150,9 +140,9 @@ window.Dangle = window.Dangle || {};
         const H = p.head.position;
         if (s.top) { set(p, 0.5, 0); return; }
         if (H.y < 240 - 4 && H.x > 8) { s.top = true; s.tTop = t; set(p, 0.5, 0); return; }
-        // Near the lip: shove down-away so the gripping arms throw the head up and over.
+        // Near the lip: hold on, up first, then over.
         if ((g[0].pin || g[1].pin) && Math.min(p.hands[0].position.y, p.hands[1].position.y) < 250 && H.y < 330) {
-          set(p, -0.7, 0.7, g[0].pin, g[1].pin);
+          set(p, H.y < 215 ? 1 : 0, H.y < 215 ? -0.3 : -1, g[0].pin, g[1].pin);
           return;
         }
         // Keep the stick up (a bit into the wall). One hand holds; the other is released, flies
@@ -181,17 +171,17 @@ window.Dangle = window.Dangle || {};
     },
     {
       name: 'ledgeHeave',
-      desc: 'Both hands on a ledge lip, stick down-away: heave the head up onto the ledge.',
+      desc: 'Both hands on a ledge lip, stick up then over: heave the head up onto the ledge.',
       seconds: 4,
       build() {
-        const W = Dangle.World.create(); S().block(W, 0, 0, 400, 400, 'ground'); ground(W, -800, 800, 900);
+        const W = Dangle.World.create(); S().block(W, 0, 0, 1500, 400, 'ground'); ground(W, -800, 2000, 900);
         const p = player(W, 0, -30, 110); teleport(p.hands[0], 8, -11); teleport(p.hands[1], 24, -11); return W;
       },
       input(W, s, t) {
         const p = W.players[0];
         if (t < 0.6) { set(p, 0, 0, true, true); return; }
         if (!s.let && p.head.position.x > 6 && p.head.position.y < -20) { s.let = true; s.tUp = t - 0.6; }
-        if (s.let) set(p, 0.3, 0); else set(p, -0.7, 0.7, true, true);
+        if (s.let) set(p, 0.3, 0); else if (p.head.position.y > -24) set(p, 0, -1, true, true); else set(p, 1, -0.4, true, true);
       },
       result(W, s) {
         const p = W.players[0];
@@ -228,7 +218,9 @@ window.Dangle = window.Dangle || {};
         if (t > 4.3) {
           const e = energy(bodies);
           if (s.e0 === undefined) { s.e0 = e; s.early = 0; s.late = 0; s.ne = 0; s.nl = 0; }
-          s.gain = Math.max(s.gain || 0, e - s.e0);
+          // A whipping rope trades energy with its load for a few steps at a time: judge a quarter-second average.
+          s.q = s.q || []; s.q.push(e);
+          if (s.q.length === 30) { const m = s.q.reduce((x, y) => x + y, 0) / 30; s.q.length = 0; if (s.m0 === undefined) s.m0 = m; s.gain = Math.max(s.gain || 0, m - s.m0); }
           if (t < 5.3) { s.early += e; s.ne++; }
           if (t > 7) { s.late += e; s.nl++; }
         }
@@ -239,6 +231,75 @@ window.Dangle = window.Dangle || {};
         const trend = s.late / s.nl - s.early / s.ne;
         return { pass: trend < 0.005 && s.gain < 0.05 && s.stretch < 0.03 && !s.dropped, info: `energy trend ${trend.toFixed(3)} (must fall), peak transient ${s.gain.toFixed(3)}, rope stretch ${(s.stretch * 100).toFixed(1)}%, P2 peak ${f0(s.peak)} px/s${s.dropped ? ', P2 LOST GRIP' : ''}` };
       },
+    },
+    {
+      name: 'reach',
+      desc: 'A free arm flicked from side to side must arrive fast and stop without wobbling.',
+      seconds: 3,
+      build() { const W = Dangle.World.create(); ground(W, -800, 800, 600); player(W, 0, 0, 570); return W; },
+      input(W, s, t) { set(W.players[0], t < 1 ? 0 : t < 2 ? 0.7 : -0.7, t < 1 ? 0 : -0.7); },
+      measure(W, s, t) {
+        const p = W.players[0], h = p.hands[1], H = p.head.position;
+        const u = ((h.position.x - H.x) * 0.7 - (h.position.y - H.y) * 0.7) / 0.99 / cfg().REACH;
+        if (t > 1 && s.t90 === undefined && u > 0.9) s.t90 = t - 1;
+        if (t > 1 && t < 2) s.over = Math.max(s.over || 0, u);
+        if (t > 1) s.slide = Math.max(s.slide || 0, Math.abs(H.x));
+      },
+      result(W, s) { return { pass: s.t90 < 0.25 && s.over < 1.12 && s.slide < 40, info: `90% of reach in ${s.t90 === undefined ? 'never' : (s.t90 * 1000).toFixed(0) + ' ms'}, overshoot ${f0((s.over - 1) * 100)}%, head pushed back ${f0(s.slide)} px` }; },
+    },
+    {
+      name: 'crawl',
+      desc: 'Alternate hands along a flat floor (grab, pull, reach): must be brisk, not a slog.',
+      seconds: 5,
+      build() { const W = Dangle.World.create(); ground(W, -800, 4000, 600); player(W, 0, 0, 570); return W; },
+      input(W, s, t) {
+        // One hand holds until the head has passed it; the other reaches ahead and takes over.
+        const p = W.players[0], g = p.grab, X = p.head.position.x;
+        const ahead = (i) => p.hands[i].position.x - X;
+        const want = [0, 1].map((i) => (g[i].pin ? ahead(i) > -25 : ahead(i) > 90 && !(g[1 - i].pin && ahead(1 - i) > 0)));
+        set(p, 1, 0.15, want[0], want[1]);
+      },
+      result(W) { const v = W.players[0].head.position.x / 5; return { pass: v > 180 && v < 450, info: `${f0(v)} px/s (want 180-450)` }; },
+    },
+    {
+      name: 'liftFriend',
+      desc: 'P1 holds a ledge with one hand and a hanging friend with the other: stick up must heave the friend up high.',
+      seconds: 4,
+      build() {
+        const W = Dangle.World.create(); S().block(W, -30, 0, 60, 24, 'ground'); ground(W, -800, 800, 1100);
+        const a = player(W, 0, 0, 160), b = player(W, 1, 20, 300);
+        teleport(a.hands[0], 0, 34); teleport(a.hands[1], 20, 270); return W;
+      },
+      input(W, s, t) { const [a, b] = W.players; set(b, 0, 0); if (t < 1) set(a, 0, 0, true, true); else set(a, 0.6, -0.8, true, true); },
+      measure(W, s, t) {
+        const [a, b] = W.players;
+        if (t > 0.9 && t < 1) s.y0 = b.head.position.y;
+        if (t > 1) s.top = Math.min(s.top === undefined ? 1e9 : s.top, b.head.position.y);
+        if (t > 0.2 && !(a.grab[0].pin && a.grab[1].pin)) s.lost = true;
+      },
+      result(W, s) { return { pass: !s.lost && s.y0 - s.top > cfg().REACH, info: `friend raised ${f0(s.y0 - s.top)} px (need ${cfg().REACH})${s.lost ? ', LOST GRIP' : ''}` }; },
+    },
+    {
+      name: 'grabArm',
+      desc: 'A hand closing on the middle of a friend\u2019s outstretched arm must catch it.',
+      seconds: 1,
+      build() { const W = Dangle.World.create(); W.engine.gravity.scale = 0; player(W, 0, 0, 0); player(W, 1, -60, 150); return W; },
+      input(W, s, t) { const [a, b] = W.players; set(a, 1, 0); set(b, 0.8, -0.6, false, t > 0.2); if (t < 0.3) { teleport(a.head, 0, 0); teleport(b.head, -60, 100); } },
+      measure(W, s) { const g = W.players[1].grab[1]; if (g.pin && g.target.dg.owner === W.players[0]) s.ok = true; },
+      result(W, s) { return { pass: !!s.ok, info: s.ok ? 'caught' : 'slipped through' }; },
+    },
+    {
+      name: 'noHook',
+      desc: 'Hands resting over a ledge without gripping must not hold you up; and aiming while standing must not creep.',
+      seconds: 5,
+      build() {
+        const W = Dangle.World.create(); S().block(W, 0, 0, 1000, 60, 'ground'); ground(W, -3000, 3000, 1500);
+        const a = player(W, 0, -26, 60); teleport(a.hands[0], 40, -11); teleport(a.hands[1], 60, -11);
+        player(W, 1, 500, -21); return W;
+      },
+      input(W) { for (const p of W.players) set(p, 1, 0); },
+      measure(W, s, t) { const x = W.players[1].head.position.x; if (t > 1 && s.x0 === undefined) s.x0 = x; if (t > 1) s.creep = Math.max(s.creep || 0, Math.abs(x - s.x0)); },
+      result(W, s) { const y = W.players[0].head.position.y; return { pass: y > 1000 && s.creep < 3, info: `${y > 1000 ? 'fell, as it should' : 'STUCK on the ledge'}; standing creep ${f1(s.creep)} px in 4 s` }; },
     },
     {
       name: 'mutual',

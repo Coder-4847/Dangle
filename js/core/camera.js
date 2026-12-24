@@ -7,6 +7,7 @@ window.Dangle = window.Dangle || {};
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const cam = { x: 0, y: 0, scale: 1, ready: false, lookX: 0, lookY: 0, introT: 0, introOn: false, level: null };
   const goal = { x: 0, y: 0, scale: 1 };
+  const view = { x0: 0, y0: 0, x1: 0, y1: 0 };   // world rect on screen, for effects
   const arrows = [];   // off-screen players, for the HUD: {index, x, y, angle}
 
   // level: { bounds: {minX,maxX,minY,maxY}, goal: {x,y,w,h}, direction } or null (no limits, no intro)
@@ -92,6 +93,9 @@ window.Dangle = window.Dangle || {};
       cam.scale += (want.scale - cam.scale) * k;
     }
 
+    view.x0 = cam.x - viewW / (2 * cam.scale); view.x1 = cam.x + viewW / (2 * cam.scale);
+    view.y0 = cam.y - viewH / (2 * cam.scale); view.y1 = cam.y + viewH / (2 * cam.scale);
+
     // Anyone the zoom limit couldn't fit gets an arrow at the screen edge.
     arrows.length = 0;
     const inset = 44;
@@ -119,5 +123,5 @@ window.Dangle = window.Dangle || {};
 
   function reset() { setLevel(cam.level); }
 
-  Dangle.Camera = { cam, arrows, setLevel, update, apply, worldToScreen, reset, fit, clampToBounds };
+  Dangle.Camera = { cam, view, arrows, setLevel, update, apply, worldToScreen, reset, fit, clampToBounds };
 })();

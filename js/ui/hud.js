@@ -129,7 +129,7 @@ window.Dangle = window.Dangle || {};
     // The three moves, cycling: reach (arm swings out), grab (glove closes), pull (arrow back).
     const step = Math.floor(t / 1.7) % 3;
     const u = (t % 1.7) / 1.7;
-    const names = ['Aim', 'Grab', 'Pull'];
+    const names = ['Reach', 'Grab', 'Go!'];
     for (let i = 0; i < 3; i++) {
       const cx = -130 + i * 190;
       const on = i === step;
@@ -157,7 +157,7 @@ window.Dangle = window.Dangle || {};
         ctx.fillStyle = '#f2a03d'; ctx.strokeStyle = '#b3621a'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.arc(hx, 10, 20, 0, 6.28); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#4a8fe0'; ctx.beginPath(); ctx.arc(36, 0, 9, 0, 6.28); ctx.fill();
-        ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-58, 40); ctx.lineTo(-30, 40); ctx.moveTo(-58, 40); ctx.lineTo(-48, 32); ctx.moveTo(-58, 40); ctx.lineTo(-48, 48); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-58, 40); ctx.lineTo(-30, 40); ctx.lineTo(-40, 32); ctx.moveTo(-30, 40); ctx.lineTo(-40, 48); ctx.stroke();
       }
       ctx.restore();
       Dangle.Type.plain(ctx, names[i], cx, 42, 22, INK, 'center', false);

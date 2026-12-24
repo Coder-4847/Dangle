@@ -89,7 +89,26 @@ window.Dangle = window.Dangle || {};
         best.x = probe.x; best.y = probe.y; best.nx = probe.nx; best.ny = probe.ny;
       }
     }
-    return best.body && best.dist <= R ? best : null;
+    if (best.body && best.dist <= R) return best;
+    return armContact(W, p, hx, hy, R);
+  }
+
+  // Friends can be caught by the arm too: the grip then slides to that arm's nearer end (hand or head).
+  function armContact(W, p, hx, hy, R) {
+    for (const q of W.players) {
+      if (q === p || q.dead) continue;
+      const H = q.head.position;
+      for (const h of q.hands) {
+        const ex = h.position.x - H.x, ey = h.position.y - H.y;
+        const t = ((hx - H.x) * ex + (hy - H.y) * ey) / (ex * ex + ey * ey || 1);
+        if (t <= 0 || t >= 1 || Math.hypot(H.x + ex * t - hx, H.y + ey * t - hy) > R) continue;
+        const b = t > 0.4 ? h : q.head;
+        closest(b, hx, hy, probe);
+        best.body = b; best.dist = probe.dist; best.x = probe.x; best.y = probe.y; best.nx = probe.nx; best.ny = probe.ny;
+        return best;
+      }
+    }
+    return null;
   }
 
   // Pin the hand so its centre sits at (ax, ay), which moves with `body`. The pin starts at
@@ -105,7 +124,7 @@ window.Dangle = window.Dangle || {};
     g.target = body;
     g.lastBody = null;
     Dangle.World.addConstraint(W, g.pin);
-    if (W.level) W.level.events.push({ type: 'grab' });
+    if (W.level) W.level.events.push({ type: 'grab', x: ax, y: ay, friend: !!body.dg.owner });
   }
 
   function release(W, g) {

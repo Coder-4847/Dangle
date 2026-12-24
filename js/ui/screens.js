@@ -81,6 +81,8 @@ window.Dangle = window.Dangle || {};
       const st = Dangle.Storage;
       const count = (mode) => { let d = 0; for (let c = 1; c <= 10; c++) d += st.campaignProgress(mode, c).done; return d; };
       return [
+        { label: 'Playground', color: '#ff9d8a', id: 'play1', sub: '1P' },
+        { label: 'Playground', color: '#ff9d8a', id: 'play2', sub: '2P' },
         { label: 'Solo', color: '#f3c46a', id: 'solo', sub: count('solo') + ' / 75' },
         { label: 'Co-op', color: '#8fd3b0', id: 'coop', sub: count('coop') + ' / 75' },
         { label: 'How to play', color: '#9fc4ef', id: 'howto' },
@@ -89,6 +91,7 @@ window.Dangle = window.Dangle || {};
     },
     onPick(it) {
       if (it.id === 'solo' || it.id === 'coop') { S().state.mode = it.id; M().go('chars', { player: 0 }); }
+      else if (it.id === 'play1' || it.id === 'play2') S().startPlayground(it.id === 'play2' ? 2 : 1);
       else if (it.id === 'howto') S().startHowTo();
       else M().go('settings');
     },

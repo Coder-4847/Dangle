@@ -1,6 +1,6 @@
-// Player drawing: tapered, slightly curved arms that thin as they stretch; a head sprite with
-// squash-and-stretch and a live face (eyes track what you reach for, expressions for strain, fall,
-// grab and win, blinking); big colour-coded gloves that close and glow while gripping.
+// Player drawing: long noodle arms that thin as they stretch and lag behind when they swing; a head sprite with
+// squash-and-stretch and a live face; hands whose fingers open to reach and clench to grip.
+// Faces (which one, and why) are chosen in js/render/faces.js.
 // All cosmetic state lives here (a WeakMap keyed by player): nothing is written back to physics.
 window.Dangle = window.Dangle || {};
 
@@ -9,7 +9,6 @@ window.Dangle = window.Dangle || {};
   const fx = new WeakMap();
   const ph = { x: 0, y: 0, a: 0 };
   const hp = [{ x: 0, y: 0, a: 0 }, { x: 0, y: 0, a: 0 }];
-  const edge = new Float32Array(44);     // arm outline points (reused every frame, no allocation)
   let res = 2;
 
   function charOf(p) { return p.look && p.look.id ? p.look : Dangle.Characters.get(p.index); }
@@ -17,7 +16,8 @@ window.Dangle = window.Dangle || {};
   function state(p) {
     let s = fx.get(p);
     if (!s) {
-      s = { q: 0, qv: 0, prevVy: 0, lookX: 0.4, lookY: 0.3, blinkT: 1 + (p.index * 1.7) % 3, blink: 0, face: 'idle', creakT: 0 };
+      s = { q: 0, qv: 0, prevVy: 0, lookX: 0.4, lookY: 0.3, blinkT: 1 + (p.index * 1.7) % 3, blink: 0, face: 'idle', creakT: 0, t: p.index * 3,
+        clench: [0, 0], punch: [0, 0], wasPinned: [false, false], lagX: [0, 0], lagY: [0, 0], lagVX: [0, 0], lagVY: [0, 0], f: Dangle.Faces.newState() };
       fx.set(p, s);
     }
     return s;
@@ -70,116 +70,58 @@ window.Dangle = window.Dangle || {};
       s.blinkT -= dt;
       if (s.blinkT <= 0) { s.blink = 0.14; s.blinkT = 2.2 + ((p.index * 7 + W.time * 13) % 3); }
       if (s.blink > 0) s.blink = Math.max(0, s.blink - dt);
-      // Expression.
-      const gripping = !!(p.grab[0].pin || p.grab[1].pin);
-      const stretch = Math.max(p.stretch[0], p.stretch[1]);
       // A held, stretched grip creaks once in a while (not every frame it stays stretched).
+      s.t += dt;
       s.creakT -= dt;
-      if (Dangle.Audio && gripping && stretch > c.AUDIO_CREAK_STRETCH && s.creakT <= 0) {
+      const gripping = !!(p.grab[0].pin || p.grab[1].pin);
+      if (Dangle.Audio && gripping && Math.max(p.stretch[0], p.stretch[1]) > c.AUDIO_CREAK_STRETCH && s.creakT <= 0) {
         Dangle.Audio.creak();
         s.creakT = c.AUDIO_CREAK_COOLDOWN;
       }
-      if (W.level && W.level.complete) s.face = 'win';
-      else if (p.popT > 0) s.face = 'pop';
-      else if (!gripping && vy > 520) s.face = 'fall';
-      else if (gripping && (stretch > 0.8 || p.aim.m > 0.7)) s.face = 'strain';
-      else if (gripping) s.face = 'grab';
-      else s.face = 'idle';
+      s.face = Dangle.Faces.choose(W, p, s.f, impact, dt);
+      s.standing = Dangle.Hazards.grounded(W, p);
+      hands(p, s, dt);
+      // A well-timed fling leaves a trail while it's fast.
+      if (p.flingT > 0 && sp > 420 && Dangle.Fx) Dangle.Fx.trail(p.head.position.x, p.head.position.y, charOf(p).body, dt);
     }
   }
 
-  // Tapered arm along a quadratic curve that sags a little when slack.
-  function drawArm(ctx, hx, hy, gx, gy, stretch, ch, r) {
+  // Fingers: half closed while grab is held over nothing, a fist (with a little punch) on a grip. Arms: the slack
+  // middle of each arm lags behind the motion like a noodle.
+  function hands(p, s, dt) {
+    const P = Dangle.Player;
+    for (let i = 0; i < 2; i++) {
+      const pinned = !!p.grab[i].pin;
+      if (pinned && !s.wasPinned[i]) s.punch[i] = 1;
+      s.wasPinned[i] = pinned;
+      s.punch[i] *= Math.exp(-11 * dt);
+      const want = pinned ? 1 : p.input.grab[i] ? 0.35 : 0;
+      s.clench[i] += (want - s.clench[i]) * (1 - Math.exp(-28 * dt));
+      const tx = -(P.velX(p.hands[i]) + P.velX(p.head)) * 0.022, ty = -(P.velY(p.hands[i]) + P.velY(p.head)) * 0.022;
+      for (let t = Math.min(dt, 0.05); t > 0; t -= 1 / 240) {
+        const h = Math.min(t, 1 / 240);
+        s.lagVX[i] += ((tx - s.lagX[i]) * 260 - s.lagVX[i] * 13) * h; s.lagX[i] += s.lagVX[i] * h;
+        s.lagVY[i] += ((ty - s.lagY[i]) * 260 - s.lagVY[i] * 13) * h; s.lagY[i] += s.lagVY[i] * h;
+      }
+    }
+  }
+
+  // One arm: a curved stroke from shoulder to wrist. Slack makes it sag; bx/by push the middle about.
+  function drawArm(ctx, hx, hy, gx, gy, stretch, ch, r, bx, by, floorY) {
     let dx = gx - hx, dy = gy - hy;
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
-    const sx = hx + dx * r * 0.55, sy = hy + dy * r * 0.55;         // shoulder: inside the head edge
-    const ex = gx - dx * 8, ey = gy - dy * 8;                        // wrist: under the cuff
-    let nx = -dy, ny = dx;
-    if (ny < 0) { nx = -nx; ny = -ny; }                              // sag downward
-    const bow = (1 - stretch) * Math.min(20, len * 0.28);
-    const cx = (sx + ex) / 2 + nx * bow, cy = (sy + ey) / 2 + ny * bow;
-    const w0 = 6.2 * (1 - 0.4 * stretch), w1 = 4.2 * (1 - 0.3 * stretch);
-    const N = 10;
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, u = 1 - t;
-      const px = u * u * sx + 2 * u * t * cx + t * t * ex;
-      const py = u * u * sy + 2 * u * t * cy + t * t * ey;
-      const tx = 2 * u * (cx - sx) + 2 * t * (ex - cx), ty = 2 * u * (cy - sy) + 2 * t * (ey - cy);
-      const tl = Math.hypot(tx, ty) || 1;
-      const w = w0 + (w1 - w0) * t;
-      edge[2 * i] = px - ty / tl * w; edge[2 * i + 1] = py + tx / tl * w;
-      edge[42 - 2 * i] = px + ty / tl * w; edge[43 - 2 * i] = py - tx / tl * w;
-    }
-    ctx.beginPath();
-    ctx.moveTo(edge[0], edge[1]);
-    for (let i = 2; i < 44; i += 2) ctx.lineTo(edge[i], edge[i + 1]);
-    ctx.closePath();
-    ctx.fillStyle = ch.arm;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = ch.dark;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-  }
-
-  function eye(ctx, x, y, s, look, face) {
-    if (face === 'win') {
-      ctx.beginPath(); ctx.moveTo(x - 5, y + 1); ctx.quadraticCurveTo(x, y - 7, x + 5, y + 1); ctx.stroke();
-      return;
-    }
-    const open = s.blink > 0 ? 0.12 : face === 'strain' ? 0.55 : 1;
-    const big = face === 'fall' || face === 'pop' ? 1.2 : 1;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(x, y, 6.4 * big, 7.4 * big * open, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 1.6; ctx.stroke();
-    if (open > 0.3) {
-      const pr = face === 'fall' || face === 'pop' ? 2.4 : 3.4;
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(x + look.x * 2.6, y + look.y * 2.8 * open, pr, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  const look = { x: 0, y: 0 };
-  function drawFace(ctx, s, tilt, r) {
-    const cs = Math.cos(-tilt), sn = Math.sin(-tilt);
-    look.x = s.lookX * cs - s.lookY * sn;
-    look.y = s.lookX * sn + s.lookY * cs;
-    const f = s.face;
-    ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const ex = r * 0.34, ey = -r * 0.14;
-    eye(ctx, -ex, ey, s, look, f);
-    eye(ctx, ex, ey, s, look, f);
-    ctx.lineWidth = 2.6;
-    // Brows only when they say something.
-    if (f === 'strain' || f === 'grab' || f === 'fall' || f === 'pop') {
-      ctx.beginPath();
-      for (const side of [-1, 1]) {
-        const x = side * ex, y = ey - 10;
-        if (f === 'strain') { ctx.moveTo(x - side * 6, y - 3); ctx.lineTo(x + side * 5, y + 2); }
-        else if (f === 'grab') { ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); }
-        else { ctx.moveTo(x - 5, y - 2); ctx.quadraticCurveTo(x, y - 7, x + 5, y - 2); }
-      }
-      ctx.stroke();
-    }
-    // Mouth.
-    const my = r * 0.36;
-    ctx.beginPath();
-    if (f === 'win') {
-      ctx.moveTo(-8, my - 3); ctx.quadraticCurveTo(0, my + 10, 8, my - 3); ctx.closePath();
-      ctx.fillStyle = INK; ctx.fill();
-      ctx.fillStyle = '#f07f8a'; ctx.beginPath(); ctx.ellipse(0, my + 3, 3.6, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-    } else if (f === 'fall' || f === 'pop') {
-      ctx.ellipse(0, my + 1, 3.6, 4.6, 0, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
-    } else if (f === 'strain') {
-      ctx.rect(-7, my - 3, 14, 7); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-7, my + 0.5); ctx.lineTo(7, my + 0.5); ctx.moveTo(-2.3, my - 3); ctx.lineTo(-2.3, my + 4); ctx.moveTo(2.3, my - 3); ctx.lineTo(2.3, my + 4);
-      ctx.lineWidth = 1.2; ctx.stroke();
-    } else if (f === 'grab') {
-      ctx.moveTo(-5, my + 1); ctx.quadraticCurveTo(0, my + 3, 5, my); ctx.lineWidth = 2.4; ctx.stroke();
-    } else {
-      ctx.moveTo(-6, my - 1); ctx.quadraticCurveTo(0, my + 5, 6, my - 1); ctx.lineWidth = 2.4; ctx.stroke();
-    }
+    const sx = hx + dx * r * 0.5, sy = hy + dy * r * 0.5;           // shoulder: inside the head edge
+    const ex = gx - dx * 7, ey = gy - dy * 7;                        // wrist: under the cuff
+    const slack = Math.max(0, 1 - len / (Dangle.config.REACH * 0.95));
+    const lim = 6 + slack * 40;
+    const mx = Math.max(-lim, Math.min(lim, bx || 0)), my = Math.max(-lim, Math.min(lim, by || 0));
+    const cx = (sx + ex) / 2 + mx, cy = (sy + ey) / 2 + Math.min(slack * 46 + my, floorY === undefined ? 1e9 : Math.max(0, floorY - (sy + ey) / 2));
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey);
+    const w = 8.4 - 3 * stretch;
+    ctx.strokeStyle = ch.dark; ctx.lineWidth = w + 2.6; ctx.stroke();
+    ctx.strokeStyle = ch.arm; ctx.lineWidth = w; ctx.stroke();
   }
 
   function drawPlayer(ctx, W, p, alpha) {
@@ -194,18 +136,12 @@ window.Dangle = window.Dangle || {};
     let pop = 1;
     if (p.popT > 0) { const t = 1 - p.popT / 0.4; pop = t < 0.6 ? 0.3 + t / 0.6 * 0.9 : 1.2 - (t - 0.6) / 0.4 * 0.2; }
 
-    // Grip glow under everything.
-    for (let i = 0; i < 2; i++) {
-      if (!p.grab[i].pin) continue;
-      ctx.fillStyle = i === 0 ? 'rgba(74,143,224,0.28)' : 'rgba(232,84,74,0.28)';
-      ctx.beginPath(); ctx.arc(hp[i].x, hp[i].y, c.HAND_RADIUS + 9 + Math.sin(W.time * 9) * 1.5, 0, Math.PI * 2); ctx.fill();
-    }
-    for (let i = 0; i < 2; i++) drawArm(ctx, ph.x, ph.y, hp[i].x, hp[i].y, p.stretch[i], ch, r);
+    for (let i = 0; i < 2; i++) drawArm(ctx, ph.x, ph.y, hp[i].x, hp[i].y, p.stretch[i], ch, r, s.lagX[i], s.lagY[i], s.standing ? ph.y + c.HEAD_RADIUS - 2 : undefined);
 
     // Head: landing squash (bottom stays put), stretch along the velocity, cosmetic tilt, respawn pop.
     const vx = Dangle.Player.velX(p.head), vy = Dangle.Player.velY(p.head);
     const sp = Math.hypot(vx, vy);
-    const e = Math.min(0.1, sp / 8000);
+    const e = Math.min(0.2, sp / 5200);
     const tilt = p.tiltPrev + (p.tilt - p.tiltPrev) * alpha;
     const hs = Dangle.CharArt.headSprite(ch, res);
     ctx.save();
@@ -217,19 +153,24 @@ window.Dangle = window.Dangle || {};
     }
     ctx.rotate(tilt);
     ctx.drawImage(hs.canvas, -hs.ox, -hs.oy, hs.w, hs.h);
-    drawFace(ctx, s, tilt, r);
+    Dangle.Faces.draw(ctx, s.face, s, tilt, r, ch);
     ctx.restore();
 
-    // Gloves, thumbs kept up whichever way the arm points.
+    // Hands, thumbs kept up whichever way the arm points. A fresh grip gives a quick squeeze and a ring.
     for (let i = 0; i < 2; i++) {
-      const g = Dangle.CharArt.gloveSprite(i, !!p.grab[i].pin, res);
       const a = Math.atan2(hp[i].y - ph.y, hp[i].x - ph.x);
+      const k = s.punch[i];
+      if (k > 0.05) {
+        ctx.globalAlpha = k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5 * k;
+        ctx.beginPath(); ctx.arc(hp[i].x, hp[i].y, c.HAND_RADIUS + 5 + (1 - k) * 20, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.save();
       ctx.translate(hp[i].x, hp[i].y);
       ctx.rotate(a);
       if (Math.cos(a) < 0) ctx.scale(1, -1);
-      ctx.scale(pop, pop);
-      ctx.drawImage(g.canvas, -g.ox, -g.oy, g.w, g.h);
+      ctx.scale(pop * (1 + k * 0.35), pop * (1 + k * 0.35));
+      Dangle.CharArt.drawHand(ctx, i, s.clench[i], c.HAND_RADIUS);
       ctx.restore();
     }
   }
@@ -241,8 +182,9 @@ window.Dangle = window.Dangle || {};
   function faceOf(p) { const s = fx.get(p); return s ? s.face : 'idle'; }
 
   // ---- puppets: the same character art without physics (title, menus, character select) ----------
-  function newPuppet(seed) { return { lookX: 0.4, lookY: 0.3, blinkT: 1 + (seed % 3), blink: 0, face: 'idle', q: 0 }; }
+  function newPuppet(seed) { return { lookX: 0.4, lookY: 0.3, blinkT: 1 + (seed % 3), blink: 0, face: 'idle', q: 0, t: seed }; }
   function puppetUpdate(s, dt) {
+    s.t += dt;
     s.blinkT -= dt;
     if (s.blinkT <= 0) { s.blink = 0.14; s.blinkT = 2 + Math.random() * 2.5; }
     if (s.blink > 0) s.blink = Math.max(0, s.blink - dt);
@@ -260,17 +202,16 @@ window.Dangle = window.Dangle || {};
     ctx.rotate(opts.tilt || 0);
     const hs = Dangle.CharArt.headSprite(ch, Math.max(res, 3));
     ctx.drawImage(hs.canvas, -hs.ox, -hs.oy, hs.w, hs.h);
-    drawFace(ctx, s, opts.tilt || 0, r);
+    Dangle.Faces.draw(ctx, s.face, s, opts.tilt || 0, r, ch);
     ctx.restore();
     if (hands) {
       for (let i = 0; i < 2; i++) {
-        const g = Dangle.CharArt.gloveSprite(i, !!opts.closed, Math.max(res, 3));
         const a = Math.atan2(hands[i].y, hands[i].x);
         ctx.save();
         ctx.translate(hands[i].x, hands[i].y);
         ctx.rotate(a);
         if (Math.cos(a) < 0) ctx.scale(1, -1);
-        ctx.drawImage(g.canvas, -g.ox, -g.oy, g.w, g.h);
+        Dangle.CharArt.drawHand(ctx, i, opts.closed ? 1 : 0, Dangle.config.HAND_RADIUS);
         ctx.restore();
       }
     }

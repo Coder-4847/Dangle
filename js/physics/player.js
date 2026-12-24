@@ -1,7 +1,8 @@
 // Player factory and per-step arm/head physics.
-// A player is a heavy head plus two light hands. Each arm is a *vector spring* that wants
-// (hand - head) to equal the aimed arm vector. A free hand flies to its target; a gripping
-// hand can't move, so the same spring moves the head instead: that is the "heave", no scripting.
+// A player is a heavy head plus two light hands. The stick always means "go this way":
+//   free hand      flies to where the stick points (a vector spring from the head);
+//   gripping hand  can't move, so the arm drives the HEAD that way instead (swing, pull up, vault);
+//   gripping a dangling friend while anchored yourself: the arm heaves the FRIEND that way.
 // Every arm force is applied equally and oppositely to hand and head, so a player (or a
 // chain of players) can never push itself through the air: no free energy.
 window.Dangle = window.Dangle || {};
@@ -43,11 +44,16 @@ window.Dangle = window.Dangle || {};
       stretch: [0, 0],            // arm stretch 0..1 (drawing + debug)
       tilt: 0, tiltPrev: 0,       // cosmetic face tilt (rad); the physics head never rotates
       tiltVel: 0,
+      standT: 0,                  // >0 while (or just after) standing on something solid
+      footT: 0,                   // same with a longer memory, for deciding who lifts whom
+      holdT: 0,                   // s the current grip on the world has lasted
+      flingT: 0,                  // >0 for a moment after a well-timed release
+      heaving: false,             // lifting a friend or crate this step
     };
     p.head = M.Bodies.circle(x, y, c.HEAD_RADIUS, { label: 'head', collisionFilter: filter, restitution: 0 });
     p.hands = [LEFT, RIGHT].map((i) =>
       M.Bodies.circle(x + (i ? 1 : -1) * c.ARM_RELAX_X, y + c.ARM_RELAX_Y, c.HAND_RADIUS,
-        { label: 'hand', collisionFilter: filter, restitution: 0 }));
+        { label: 'hand', collisionFilter: { group: filter.group, category: 1, mask: 0xFFFFFFFF }, restitution: 0 }));
     Dangle.World.register(W, p.head, 'head', { owner: p });
     p.hands.forEach((h) => Dangle.World.register(W, h, 'hand', { owner: p }));
     p.bodies = [p.head, p.hands[0], p.hands[1]];
@@ -95,7 +101,54 @@ window.Dangle = window.Dangle || {};
     a.dy = ay / mag;
   }
 
-  function armForces(p) {
+  function heldBy(g) { return g.pin ? g.target.dg.owner : null; }
+
+  // A grip is an anchor if it holds the world: not a crate, not another player. (A rope counts.)
+  function isAnchor(g) {
+    return !!g.pin && !g.target.dg.owner && (g.target.isStatic || g.target.dg.kind === 'ropeSeg');
+  }
+  function anchored(p) { return isAnchor(p.grab[0]) || isAnchor(p.grab[1]); }
+
+  // Does this grip lift its target (a friend or crate) rather than move us? Only when we have something to
+  // brace against and the friend doesn't.
+  function heaves(p, i) {
+    const g = p.grab[i];
+    if (!g.pin || isAnchor(g)) return false;
+    const q = g.target.dg.owner;
+    if (q && anchored(q)) return false;
+    return isAnchor(p.grab[1 - i]) || p.footT > 0;
+  }
+
+  // Push `ex` px along one axis, easing off near the end (PD), limited to `cap`; may brake only weakly.
+  function pull(ex, v, cap) {
+    const c = cfg();
+    const f = c.PULL_FREQ * c.PULL_FREQ * ex - 2 * c.PULL_DAMP * c.PULL_FREQ * v;
+    return clamp(f, -cap * c.PULL_BRAKE, cap);
+  }
+
+  function gripForce(p, i, blend, share, standing, out) {
+    const c = cfg();
+    const a = p.aim, H = p.head, hand = p.hands[i];
+    const rx = H.position.x - hand.position.x, ry = H.position.y - hand.position.y;
+    const vx = velX(H) - velX(hand), vy = velY(H) - velY(hand);
+    const g = c.GRAVITY * share * blend;
+    out.x = 0; out.y = 0;
+    // Each axis only acts when the stick asks for it, so pressing sideways while hanging swings you like a
+    // pendulum instead of hoisting you, and a diagonal does both.
+    const sx = Math.abs(a.dx), sy = Math.abs(a.dy);
+    if (sx > 0.15) {
+      const s = Math.sign(a.dx);
+      const hang = clamp(ry / (0.5 * c.REACH), 0, 1);     // 0 = the grip is level with us or lower: a full-strength shove
+      let cap = c.PULL_LEVEL_CAP + (c.PULL_SIDE_CAP - c.PULL_LEVEL_CAP) * hang;
+      if (standing) cap *= clamp(2 - 2 * s * velX(H) / c.CRAWL_SPEED, 0, 1);   // brisk on the ground, not a rocket
+      out.x = s * pull(c.PULL_SIDE_REACH * c.REACH - s * rx, s * vx, cap * g * sx);
+    }
+    if (a.dy < -0.15) out.y = -pull(c.PULL_UP_REACH * c.REACH + ry, -vy, c.PULL_UP_CAP * g * Math.pow(sy, 0.6));
+    else if (a.dy > 0.15) out.y = pull(c.PULL_SIDE_REACH * c.REACH - ry, vy, c.PULL_DOWN_CAP * g * sy);
+  }
+
+  const gf = { x: 0, y: 0 };
+  function armForces(W, p) {
     const c = cfg();
     const H = p.head;
     const a = p.aim;
@@ -107,71 +160,120 @@ window.Dangle = window.Dangle || {};
     const hvy = velY(H);
     const baseAng = Math.atan2(a.dy, a.dx);
     const f = H.mass * FORCE_K;   // forces are expressed as head accelerations (px/s^2)
+    const both = !!p.grab[0].pin && !!p.grab[1].pin;
+    p.heaving = false;
+    const standing = p.standT > 0;
+    const flying = !standing && !p.grab[0].pin && !p.grab[1].pin;
 
     for (let i = 0; i < 2; i++) {
       const hand = p.hands[i];
-      const gripping = !!p.grab[i].pin;
-      let s, zeta, capG, len;
-      if (gripping) {
-        // A gripping arm is a slack rope at neutral stick (you hang), and a short, strong
-        // muscle when aimed: the head is driven to the side of the grip *opposite* the stick.
-        // Keeping it short is what lets the other hand reach higher than the grip (climbing).
-        if (blend === 0) continue;
-        s = blend;
-        zeta = c.PINNED_DAMP;     // low damping: swings keep their momentum
-        capG = c.ARM_FORCE_CAP * blend;
-        len = c.REACH * a.m * c.PINNED_REACH;
+      const g = p.grab[i];
+      const gripping = !!g.pin;
+      const heave = gripping && blend > 0 && heaves(p, i);
+      let fx, fy;
+      if (gripping && !heave) {
+        if (blend === 0) continue;            // neutral stick: a slack rope, you just hang and swing
+        gripForce(p, i, blend, both ? c.PULL_TWO_HANDS : 1, standing, gf);
+        fx = -gf.x; fy = -gf.y;               // on the hand; the head gets the opposite
       } else {
-        // A reaching arm is weaker than a gripping one, so a blocked reach never undoes a hold.
-        s = c.ARM_RELAX + (1 - c.ARM_RELAX) * blend;
-        zeta = c.ARM_DAMP;
-        capG = c.RELAX_CAP + (c.FREE_ARM_CAP - c.RELAX_CAP) * blend;
-        len = c.REACH * a.m;
+        const s = c.ARM_RELAX + (1 - c.ARM_RELAX) * blend;
+        const cap = c.GRAVITY * (heave ? c.HEAVE_CAP * blend : c.RELAX_CAP + (c.FREE_ARM_CAP - c.RELAX_CAP) * blend);
+        const len = c.REACH * a.m;
+        const side = i === LEFT ? -1 : 1;
+        const rx = side * c.ARM_RELAX_X;
+        const ry = c.ARM_RELAX_Y;
+        // Two free hands fan apart; a single one goes exactly where you point.
+        const ang = baseAng + (p.grab[1 - i].pin ? 0 : side * c.ARM_SPREAD);
+        const ex = H.position.x + rx + (Math.cos(ang) * len - rx) * blend - hand.position.x;
+        const ey = H.position.y + ry + (Math.sin(ang) * len - ry) * blend - hand.position.y;
+        const k = w * w * s;
+        const d = 2 * c.ARM_DAMP * w * Math.sqrt(s);
+        fx = k * ex - d * (velX(hand) - hvx);
+        fy = k * ey - d * (velY(hand) - hvy);
+        const mag = Math.hypot(fx, fy);
+        if (mag > cap) { fx *= cap / mag; fy *= cap / mag; }
+        // Pushing down on a surface is weak, or two free hands could lift the head and hop along.
+        if (g.contact && !heave) fy = Math.min(fy, c.GRAVITY * c.BLOCKED_ARM_CAP);
+        // An aimed free arm also carries its hand's weight (the head takes the load), so the spring
+        // is spent on moving the hand: reaches land where you aim, even sliding up a wall.
+        if (!heave) fy -= c.GRAVITY * (hand.mass / H.mass) * blend;
+        else p.heaving = true;
       }
-      const k = w * w * s;
-      const d = 2 * zeta * w * Math.sqrt(s);
-      const cap = c.GRAVITY * capG;
-      const side = i === LEFT ? -1 : 1;
-      const rx = side * c.ARM_RELAX_X;
-      const ry = c.ARM_RELAX_Y;
-      const ang = baseAng + side * c.ARM_SPREAD;
-      const tx = rx + (Math.cos(ang) * len - rx) * blend;
-      const ty = ry + (Math.sin(ang) * len - ry) * blend;
-      const ex = H.position.x + tx - hand.position.x;
-      const ey = H.position.y + ty - hand.position.y;
-      const rvx = velX(hand) - hvx, rvy = velY(hand) - hvy;
-      let fx = k * ex, fy = k * ey;
-      if (gripping) {
-        // Damp only ALONG the arm (so the muscle doesn't bounce), and barely across it: a swing keeps its
-        // momentum while you steer or pump it. The small, capped cross damping only settles a wobble at rest.
-        const ax = hand.position.x - H.position.x, ay = hand.position.y - H.position.y;
-        const al = Math.hypot(ax, ay) || 1;
-        const ux = ax / al, uy = ay / al;
-        const rr = rvx * ux + rvy * uy;
-        fx -= d * rr * ux; fy -= d * rr * uy;
-        const tx2 = rvx - rr * ux, ty2 = rvy - rr * uy, tm = Math.hypot(tx2, ty2);
-        if (tm > 1e-6) {
-          const td = Math.min(d * c.PINNED_CROSS_DAMP * tm, c.PINNED_CROSS_DAMP_CAP * c.GRAVITY);
-          fx -= td * tx2 / tm; fy -= td * ty2 / tm;
-        }
-      } else {
-        fx -= d * rvx; fy -= d * rvy;
-      }
-      const mag = Math.hypot(fx, fy);
-      if (mag > cap) { fx *= cap / mag; fy *= cap / mag; }
-      // An aimed free arm also carries its hand's weight (the head takes the load), so the spring
-      // is spent on moving the hand: reaches land where you aim, even sliding up a wall.
-      if (!gripping) fy -= c.GRAVITY * (hand.mass / H.mass) * blend;
-      // Newton's third law, always: whatever drives the hand pushes back on the head.
+      // Newton's third law, always: whatever drives the hand pushes back on something. Normally that is the
+      // head. If the other hand has a firm hold it braces the reach instead (so reaching right never swings you
+      // left), and a head resting on solid ground is braced sideways by the floor.
       hand.force.x += fx * f; hand.force.y += fy * f;
-      H.force.x -= fx * f;    H.force.y -= fy * f;
+      if (!gripping && blend > 0 && isAnchor(p.grab[1 - i])) {
+        const brace = p.hands[1 - i];
+        brace.force.x -= fx * f * blend; brace.force.y -= fy * f * blend;
+        H.force.x -= fx * f * (1 - blend); H.force.y -= fy * f * (1 - blend);
+      } else {
+        // In free flight only part of the sideways reaction reaches the head, so reaching for your landing
+        // doesn't rob a fling of its distance (over a whole reach-and-stop it still averages out to nothing).
+        if (gripping || !standing) H.force.x -= fx * f * (flying ? c.AIR_REACTION : 1);
+        // ...and planted: flicking your arms about doesn't hop you off the ground.
+        H.force.y -= (standing && !gripping ? Math.min(fy, c.GRAVITY * c.BLOCKED_ARM_CAP) : fy) * f;
+      }
+    }
+  }
+
+  function heldByAnyone(W, p) {
+    for (const q of W.players) if (q !== p && !q.dead) for (const g of q.grab) if (heldBy(g) === p) return true;
+    return false;
+  }
+
+  // A little sideways steering in free flight (not while holding, held, or standing): lets you line up a landing.
+  function airSteer(W, p) {
+    if (p.aim.m === 0 || Math.abs(p.aim.dx) < 0.3 || p.grab[0].pin || p.grab[1].pin) return;
+    const v = velX(p.head);
+    if (v * p.aim.dx > 420 || heldByAnyone(W, p) || Dangle.Hazards.grounded(W, p)) return;
+    for (const b of p.bodies) b.force.x += b.mass * cfg().AIR_STEER * p.aim.dx * p.aim.m * FORCE_K;
+  }
+
+  // Grab.update has just run: if the last grip was let go this step at speed, with the stick along the motion
+  // (or neutral), the whole body leaves a touch faster. This is what makes good timing feel great.
+  function fling(W, p, dt) {
+    const c = cfg();
+    const gripping = !!(p.grab[0].pin || p.grab[1].pin);
+    if (gripping) { p.holdT = anchored(p) ? p.holdT + dt : 0; p.flingT = 0; return; }
+    const held = p.holdT;
+    p.holdT = 0;
+    p.flingT = Math.max(0, p.flingT - dt);
+    if (held < c.FLING_MIN_HOLD) return;
+    const vx = velX(p.head), vy = velY(p.head), sp = Math.hypot(vx, vy);
+    if (sp < c.FLING_MIN_SPEED || vy > 0 || heldByAnyone(W, p)) return;
+    if (p.aim.m > 0 && (vx * p.aim.dx + vy * p.aim.dy) / sp < 0.4) return;
+    for (const b of p.bodies) setVel(b, velX(b) * c.FLING_BOOST, velY(b) * c.FLING_BOOST);
+    p.flingT = 1.2;
+    if (W.level) W.level.events.push({ type: 'fling', player: p.index, x: p.head.position.x, y: p.head.position.y, speed: sp });
+  }
+
+  function solid(hand, on) { hand.collisionFilter.mask = on ? 0xFFFFFFFF : 0; }
+
+  // A free hand never carries weight: once the arm is pulled taut the hand stops colliding and slips off whatever it
+  // was hooked over (you hang by gripping, or not at all). It turns solid again back near the body, in the clear.
+  function slipHands(p) {
+    const c = cfg();
+    for (let i = 0; i < 2; i++) {
+      const h = p.hands[i];
+      if (p.grab[i].pin) { solid(h, true); continue; }
+      const d = Math.hypot(h.position.x - p.head.position.x, h.position.y - p.head.position.y);
+      if (d > c.REACH * c.SLIP_STRETCH) solid(h, false);
+      else if (h.collisionFilter.mask === 0 && d < c.REACH && !p.grab[i].contact) solid(h, true);
     }
   }
 
   function preStep(W, p, dt) {
+    // Ground contact flickers from step to step; remember it briefly so the braced feet don't.
+    p.standT = Dangle.Hazards.grounded(W, p) ? 0.05 : velY(p.head) < -60 ? 0 : Math.max(0, p.standT - dt);
+    // Lifting a friend can bob you off the floor for a moment: keep lifting rather than flipping to a climb.
+    p.footT = p.standT > 0 ? 0.3 : Math.max(0, p.footT - dt);
+    slipHands(p);
     if (p.popT > 0) p.popT = Math.max(0, p.popT - dt);
     processAim(p);
-    armForces(p);
+    fling(W, p, dt);
+    armForces(W, p);
+    airSteer(W, p);
   }
 
   // Move a body without changing its velocity.
@@ -289,7 +391,11 @@ window.Dangle = window.Dangle || {};
       if (nx * (body.position.x - other.position.x) + ny * (body.position.y - other.position.y) < 0) { nx = -nx; ny = -ny; }
       const up = -ny;                      // 1 = flat floor, 0 = wall
       if (up <= 0.1) continue;
-      let grip = body.dg.kind === 'head' ? c.HEAD_GRIP : c.HAND_GRIP;
+      let grip = body.dg.owner.aim.m > 0 ? c.HAND_GRIP_AIMED : c.HAND_GRIP;
+      if (body.dg.kind === 'head') {
+        const o = body.dg.owner;                       // dragging yourself along by a hand: slide, don't scrape
+        grip = c.HEAD_GRIP * (o.aim.m > 0 && !o.heaving && (o.grab[0].pin || o.grab[1].pin) ? c.HEAD_GRIP_PULLING : 1);
+      }
       if (other.dg && other.dg.slick) grip *= c.SLICK_GRIP_SCALE;
       const dynamic = !other.isStatic;
       let ovx = 0, ovy = 0;
@@ -300,6 +406,7 @@ window.Dangle = window.Dangle || {};
       const bvx = velX(body);
       const bvy = velY(body);
       const vt = (bvx - ovx) * tx + (bvy - ovy) * ty;
+      if (body.dg.kind === 'head' && Math.abs(vt) < c.HEAD_STICK_SPEED && grip === c.HEAD_GRIP) grip = c.HEAD_STICK;   // planted
       let dv = Math.min(Math.abs(vt), grip * c.GRAVITY * up * dt);
       if (dv <= 0) continue;
       const sgn = vt > 0 ? 1 : -1;
@@ -334,6 +441,9 @@ window.Dangle = window.Dangle || {};
     Dangle.World.teleport(p.hands[0], x - c.ARM_RELAX_X, y + c.ARM_RELAX_Y);
     Dangle.World.teleport(p.hands[1], x + c.ARM_RELAX_X, y + c.ARM_RELAX_Y);
     p.tilt = p.tiltPrev = p.tiltVel = 0;
+    p.holdT = p.flingT = 0;
+    p.standT = 0.1;                 // respawned just above the floor: braced at once, so held input doesn't shove you
+    solid(p.hands[0], true); solid(p.hands[1], true);
     p.popT = 0.4;
   }
 
@@ -367,5 +477,5 @@ window.Dangle = window.Dangle || {};
     W.level.events.push({ type: 'revive', player: p.index, x, y });
   }
 
-  Dangle.Player = { create, applyConfig, preStep, guard, limitArms, finish, floorFriction, respawn, die, revive, velX, velY, setVel, LEFT, RIGHT };
+  Dangle.Player = { create, applyConfig, preStep, guard, limitArms, finish, floorFriction, anchored, respawn, die, revive, velX, velY, setVel, LEFT, RIGHT };
 })();

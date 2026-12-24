@@ -184,6 +184,15 @@
         setPhase('play');
       });
     },
+    // The feel test course (js/levels/playground.js). Two players if a second character is wanted: ?players=2.
+    startPlayground(players) {
+      doWipe(() => {
+        state.c = 0; state.n = 0; state.howto = false;
+        Dangle.Menu.close();
+        loadWorld('playground', players || 1);
+        setPhase('play');
+      });
+    },
     leaveHowTo() { doWipe(() => { state.howto = false; unloadWorld(); setPhase('menu'); Dangle.Menu.open('main'); }); },
   };
   Dangle.Session = Session;
@@ -214,6 +223,10 @@
         ? Dangle.Storage.recordResult(p.mode, state.levelId, L.time, deaths)
         : { first: false, newBest: false, clean: deaths === 0, best: L.time, prevBest: 0 };
       L.result.time = L.time;
+    }
+    if (state.levelId === 'playground') {               // no results: celebrate, then go again
+      if (!completeShown && L.t - L.completeT > 2.5) { completeShown = true; Session.restart(); }
+      return;
     }
     // Let the confetti and happy faces play for a moment, then show the results.
     if (!completeShown && L.t - L.completeT > 1.5 && state.phase === 'play' && !state.howto) {
@@ -266,6 +279,8 @@
       Dangle.Debug.tick(dt, W);
       Dangle.DrawPlayer.update(W, dt);
       Dangle.Fx.consume(W);
+      Dangle.Splat.consume(W);
+      if (layer) Dangle.Splat.update(W, layer, dt);
       if (Dangle.Audio) Dangle.Audio.consume(W);
       if (W.level) W.level.events.length = 0;
       Dangle.Fx.update(dt);
@@ -282,7 +297,7 @@
       ctx.fillRect(0, 0, viewW, viewH);
       Dangle.Menu.draw(ctx, viewW, viewH, dpr);
     } else {
-      ctx.fillStyle = cfg.BG_COLOR;
+      ctx.fillStyle = (layer && layer.theme.bg) || cfg.BG_COLOR;
       ctx.fillRect(0, 0, viewW, viewH);
       targets.length = 0;
       let anyInput = false;
@@ -305,6 +320,7 @@
       Dangle.DrawWorld.draw(ctx, W, alpha, layer);
       Dangle.DrawLevel.front(ctx, W, dt);
       Dangle.DrawPlayer.draw(ctx, W, alpha);
+      Dangle.Splat.draw(ctx);
       Dangle.Fx.draw(ctx);
       Dangle.DrawLevel.darkness(ctx, W, layer, cam, viewW, viewH, dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

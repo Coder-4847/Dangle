@@ -15,6 +15,7 @@ window.Dangle = window.Dangle || {};
   function compile(def) {
     const c = Dangle.config;
     const b = Dangle.Builder.create(def);
+    if (def.build) { def.build(b); return Dangle.Builder.finish(b); }   // hand-placed level
     for (const [name, opts] of def.segments) {
       const seg = Dangle.Segments.get(name);
       if (!seg) throw new Error(`${def.id}: unknown segment '${name}'`);
