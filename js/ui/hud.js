@@ -25,6 +25,9 @@ window.Dangle = window.Dangle || {};
     cannon: [['Jump in!']],
     aim: [['Jump in, wait for it, press a grab key to fire']],
     train: [['Catch a ride']],
+    coin: [['Carry the gold coin to the finish to keep it']],
+    silly: [['@p', 'to poop,', '@t', 'to be rude']],
+    chili: [['Eat the chilli, then press', '@p']],
   };
   function drawHints(ctx, L, viewW, s) {
     const lines = []; for (const h of L.spec.hints) if (HINTS[h]) lines.push(...HINTS[h]);
@@ -34,14 +37,14 @@ window.Dangle = window.Dangle || {};
     const single = Dangle.Session.state.players === 1, dev = single ? Dangle.Input.state.last : Dangle.Session.state.roster ? Dangle.Session.state.roster[0] : 'k1', lb = Dangle.Input.labels(dev), K = Dangle.Input.KEYS[dev];
     const T = Dangle.Type, fs = 27, sz = 38;
     const w1 = (p) => (p[0] === '@' ? Math.max(sz, T.measure(sub(p), sz * 0.5, true) + sz * 0.56) : T.measure(p, fs));
-    const sub = (p) => (p === '@move' ? lb[0] : p === '@l' ? lb[1] : lb[2]);
+    const sub = (p) => (p === '@move' ? lb[0] : p === '@l' ? lb[1] : p === '@r' ? lb[2] : p === '@p' ? lb[3] : lb[4]);
     ctx.save(); ctx.translate(viewW / 2, 74 * s); ctx.scale(s, s); ctx.globalAlpha = a;
     lines.forEach((parts, i) => {
       const w = parts.reduce((q, p) => q + w1(p) + 12, -12), y = i * 66;
       U().round(ctx, -w / 2 - 28, y, w + 56, 56, 28, 'rgba(42,41,80,0.88)');
       let x = -w / 2;
       for (const p of parts) {
-        if (p[0] === '@') U().key(ctx, x, y + 8, sub(p), !!K && (p === '@l' ? Dangle.Input.isDown(K.grabL) : p === '@r' ? Dangle.Input.isDown(K.grabR) : ['up', 'down', 'left', 'right'].some((q) => Dangle.Input.isDown(K[q]))), sz);
+        if (p[0] === '@') U().key(ctx, x, y + 8, sub(p), !!K && (p === '@l' ? Dangle.Input.isDown(K.grabL) : p === '@r' ? Dangle.Input.isDown(K.grabR) : p === '@p' ? Dangle.Input.isDown(K.poop) : p === '@t' ? Dangle.Input.isDown(K.taunt) : ['up', 'down', 'left', 'right'].some((q) => Dangle.Input.isDown(K[q]))), sz);
         else T.plain(ctx, p, x, y + 38, fs, '#ffffff');
         x += w1(p) + 12;
       }
@@ -90,13 +93,23 @@ window.Dangle = window.Dangle || {};
   // The level's name swings in and out at the start.
   function card(ctx, L, viewW, viewH, s) {
     const t = L.t, IN = 0.35, STAY = 1.35, OUT = 0.3;
-    if (t > IN + STAY + OUT) return;
+    if (t > IN + STAY + OUT || L.party) return;
     const e = t < IN ? U().ease.outBack(t / IN) : t < IN + STAY ? 1 : 1 - U().ease.outCubic((t - IN - STAY) / OUT);
     const p = Dangle.Worlds.parse(L.id);
     ctx.save(); ctx.translate(viewW / 2, viewH * 0.3 - (1 - e) * viewH * 0.55); ctx.scale(s, s); ctx.rotate((1 - e) * -0.12 - 0.02);
     if (p) Dangle.Type.text(ctx, `${p.w}-${p.n}`, 0, -62, 46, { align: 'center', fill: '#ffc93c' });
     Dangle.Type.text(ctx, L.spec.name, 0, 24, 96, { align: 'center' });
     ctx.restore();
+  }
+
+  // Next to the clock: an empty slot until somebody carries the coin.
+  function coinSlot(ctx, L) {
+    const k = L.silly && L.silly.coin;
+    if (!k) return;
+    U().round(ctx, 150, 18, 44, 44, 22, 'rgba(42,41,80,0.85)');
+    if (L.complete ? L.gotCoin : k.who >= 0) Dangle.DrawSilly.coin(ctx, 172, 40, 17, 0);
+    else if (k.who === Dangle.Silly.BIRD && Math.sin(L.t * 12) > 0) Dangle.Type.plain(ctx, '!', 172, 51, 32, '#ff6f61', 'center', null, true);
+    else { ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(172, 40, 13, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   }
 
   // opts: { restartHold (0..1), playing }
@@ -107,9 +120,13 @@ window.Dangle = window.Dangle || {};
     tags(ctx, W, viewW, viewH, s);
     bubbles(ctx, W, s);
     if (opts.playing) {
-      ctx.save(); ctx.scale(s, s);
-      U().round(ctx, 18, 18, 122, 44, 22, 'rgba(42,41,80,0.85)'); Dangle.Type.plain(ctx, fmtTime(t), 79, 50, 28, '#ffffff', 'center', null, true);
-      ctx.restore();
+      if (L.party) Dangle.HudParty.draw(ctx, W, viewW, viewH, s, opts.dt || 0);
+      else {
+        ctx.save(); ctx.scale(s, s);
+        U().round(ctx, 18, 18, 122, 44, 22, 'rgba(42,41,80,0.85)'); Dangle.Type.plain(ctx, fmtTime(t), 79, 50, 28, '#ffffff', 'center', null, true);
+        coinSlot(ctx, L);
+        ctx.restore();
+      }
       ctx.save(); ctx.translate(viewW - 44 * s, 40 * s); ctx.scale(s, s);
       ctx.fillStyle = 'rgba(42,41,80,0.85)'; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 7); ctx.fill(); U().round(ctx, -9, -10, 6.5, 20, 3, '#ffffff'); U().round(ctx, 2.5, -10, 6.5, 20, 3, '#ffffff');
       ctx.restore();

@@ -6,7 +6,8 @@ window.Dangle = window.Dangle || {};
   const S = () => Dangle.Surfaces;
 
   // chars: character index per player (Dangle.Characters); defaults to 0, 1.
-  function load(spec, playerCount, chars) {
+  // opts.bird: the coin thief may turn up
+  function load(spec, playerCount, chars, opts) {
     const c = Dangle.config;
     const W = Dangle.World.create();
     W.killY = spec.killY;
@@ -20,6 +21,7 @@ window.Dangle = window.Dangle || {};
     for (const m of spec.movers) S().mover(W, m.x, m.y, m.w, m.h, { dx: m.dx, dy: m.dy, period: m.period, phase: m.phase, kind: m.kind, dwell: m.dwell });
     for (const r of spec.ropes) S().rope(W, r.x, r.y, r.n, r.spacing, r.mass);
     const crates = spec.crates.map((k) => S().crate(W, k.x, k.y, k.size, k.mass));
+    const balls = (spec.balls || []).map((k) => S().ball(W, k.x, k.y, k.r, k.mass));
     const tramps = spec.trampolines.map((t) => S().block(W, t.x, t.y, t.w, t.h, 'trampoline'));
     W.level = {
       spec,
@@ -34,7 +36,8 @@ window.Dangle = window.Dangle || {};
       goalT: 0, inGoal: 0,  // how long everybody has been in the finish zone; how many are in it now
       hazards: spec.hazards,
       winds: spec.winds,
-      crates,
+      crates: crates.concat(balls),
+      balls,
       trampolines: tramps,
       toys: [],
       events: [],           // {type: death|revive|checkpoint|complete|bounce, ...}: drained by effects/audio
@@ -48,6 +51,8 @@ window.Dangle = window.Dangle || {};
       const sp = spec.spawns[i % spec.spawns.length];
       Dangle.Player.create(W, i, sp.x, sp.y, Dangle.Characters.get(chars ? chars[i] : i));
     }
+    W.level.silly = Dangle.Silly.create(W, opts);
+    W.level.party = spec.party ? Dangle.Party.create(W, playerCount) : null;
     return W;
   }
 

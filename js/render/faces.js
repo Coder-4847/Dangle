@@ -39,6 +39,10 @@ window.Dangle = window.Dangle || {};
 
     if (W.level && W.level.complete) return 'joy';
     if (p.popT > 0) return 'pop';
+    if (p.tauntT > 0) return 'taunt';
+    if (p.spicy) return 'panic';
+    if (p.poopT > c.POOP_COOLDOWN - 0.22) return 'strain';                 // hnng...
+    if (p.poopT > c.POOP_COOLDOWN - 0.85) return 'smug';                   // ...ahh
     if (f.airT > 0.3 && vy > 480) {
       if (!f.yelled) { f.yelled = true; if (Dangle.Audio) Dangle.Audio.yelp(p.index); }
       return 'panic';
@@ -82,7 +86,9 @@ window.Dangle = window.Dangle || {};
     ctx.lineWidth = 2.5 * u;
     for (const k of [-1, 1]) {
       const x = k * ex;
-      if (face === 'joy') {
+      if (face === 'taunt') {                                        // cross-eyed, one eye bigger than the other
+        const q = k < 0 ? 1.25 : 0.9; eyeWhite(ctx, x, ey, 6.4 * u * q, 7.6 * u * q); dot(ctx, x - k * 2.8 * u, ey + 1.5 * u, 3 * u);
+      } else if (face === 'joy') {
         ctx.beginPath(); ctx.moveTo(x - 4.6 * u, ey + 2 * u); ctx.quadraticCurveTo(x, ey - 6.5 * u, x + 4.6 * u, ey + 2 * u); ctx.stroke();
       } else if (face === 'strain') {                               // screwed shut: > <
         ctx.beginPath(); ctx.moveTo(x + k * 4.5 * u, ey - 4 * u); ctx.lineTo(x - k * 3.5 * u, ey); ctx.lineTo(x + k * 4.5 * u, ey + 4 * u); ctx.stroke();
@@ -118,6 +124,10 @@ window.Dangle = window.Dangle || {};
       ctx.bezierCurveTo(7 * u, my - 2.5 * u + h, -7 * u, my - 2.5 * u + h, -7 * u, my - 2.5 * u);
       ctx.fillStyle = INK; ctx.fill();
       ctx.save(); ctx.clip(); ctx.fillStyle = '#ff6b7d'; ctx.beginPath(); ctx.ellipse(0, my + h * 0.62, 5 * u, 3.6 * u, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    } else if (face === 'taunt') {                                  // tongue out, wagging
+      const q = Math.sin(t * 24) * 3 * u;
+      ctx.moveTo(-7 * u, my - 2 * u); ctx.quadraticCurveTo(0, my + 3 * u, 7 * u, my - 2 * u); ctx.quadraticCurveTo(0, my + 9 * u, -7 * u, my - 2 * u); ctx.fillStyle = INK; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-3.4 * u, my + 1 * u); ctx.quadraticCurveTo(-4 * u + q, my + 13 * u, q, my + 13 * u); ctx.quadraticCurveTo(4.5 * u + q, my + 13 * u, 3.4 * u, my + 1 * u); ctx.closePath(); ctx.fillStyle = '#ff6b7d'; ctx.fill(); ctx.lineWidth = 1.4 * u; ctx.strokeStyle = '#a5253f'; ctx.stroke(); ctx.strokeStyle = INK;
     } else if (face === 'panic') {
       const w = (6 + Math.sin(t * 31) * 1.1) * u, h = (6.4 + Math.sin(t * 27) * 1.1) * u;
       ctx.ellipse(0, my + 1.5 * u, w, h, 0, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
@@ -142,6 +152,7 @@ window.Dangle = window.Dangle || {};
       ctx.moveTo(-5.5 * u, my - 0.5 * u); ctx.quadraticCurveTo(0, my + 5.5 * u, 5.5 * u, my - 0.5 * u); ctx.stroke();
     }
     ctx.restore();
+    if (ch.outfit) Dangle.Outfits.overFace(ctx, ch.outfit, r, lx * r * 0.2 + shake, ly * r * 0.16);
 
     // Extras outside the head: flying sweat, or stars circling a dizzy one.
     if (face === 'strain' || face === 'panic') {

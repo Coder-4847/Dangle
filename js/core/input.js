@@ -7,9 +7,9 @@ window.Dangle = window.Dangle || {};
 (function () {
   // Physical key codes, so it works on any keyboard layout.
   const KEYS = {
-    k1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', grabL: 'KeyQ', grabR: 'KeyE' },
-    k2: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL', grabL: 'KeyU', grabR: 'KeyO' },
-    k3: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', grabL: 'Comma', grabR: 'Period' },
+    k1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', grabL: 'KeyQ', grabR: 'KeyE', poop: 'Space', taunt: 'KeyF' },
+    k2: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL', grabL: 'KeyU', grabR: 'KeyO', poop: 'Semicolon', taunt: 'KeyH' },
+    k3: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', grabL: 'Comma', grabR: 'Period', poop: 'Slash', taunt: 'KeyM' },
   };
   const KB = Object.keys(KEYS), MAX = 4;
   const GAME_KEYS = new Set(['Enter', 'Space', 'Escape', 'Backspace', 'Tab']);
@@ -60,13 +60,14 @@ window.Dangle = window.Dangle || {};
   function getPad(slot) { const i = padOrder[slot]; return i === undefined || i < 0 ? null : pads()[i] || null; }
 
   // ---- gameplay ----
-  const out = { x: 0, y: 0, l: false, r: false };
+  const out = { x: 0, y: 0, l: false, r: false, poop: false, taunt: false };
   // Fold one device into `out`: the strongest stick wins, grabs add up.
   function push(x, y, l, r) { if (Math.hypot(x, y) > Math.hypot(out.x, out.y)) { out.x = x; out.y = y; } out.l = out.l || l; out.r = out.r || r; }
   function readKeys(s, grabs) {
     let x = (pressed(s.right) ? 1 : 0) - (pressed(s.left) ? 1 : 0), y = (pressed(s.down) ? 1 : 0) - (pressed(s.up) ? 1 : 0);
     if (x && y) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; }
     push(x, y, grabs && pressed(s.grabL), grabs && pressed(s.grabR));
+    if (grabs) { out.poop = out.poop || pressed(s.poop); out.taunt = out.taunt || pressed(s.taunt); }
   }
   function readPad(gp) {
     if (!gp) return;
@@ -75,11 +76,13 @@ window.Dangle = window.Dangle || {};
     if (m < dz) { x = 0; y = 0; } else { const s = Math.min(1, (m - dz) / (1 - dz)) / m; x *= s; y *= s; }
     const b = gp.buttons;
     push(x, y, !!(b[4] && b[4].pressed) || !!(b[6] && b[6].value > 0.4), !!(b[5] && b[5].pressed) || !!(b[7] && b[7].value > 0.4));
+    const on = (i) => !!(b[i] && b[i].pressed);
+    out.poop = out.poop || on(0) || on(2); out.taunt = out.taunt || on(3);
   }
   const taken = (dev) => !!roster && roster.indexOf(dev) >= 0;
 
   function readPlayer(i, total) {
-    out.x = out.y = 0; out.l = out.r = false;
+    out.x = out.y = 0; out.l = out.r = out.poop = out.taunt = false;
     if (total === 1) {                                              // on your own: every device works
       for (const k of KB) readKeys(KEYS[k], true);
       for (let s = 0; s < padOrder.length; s++) readPad(getPad(s));
@@ -94,6 +97,7 @@ window.Dangle = window.Dangle || {};
 
   function poll(players) {
     const c = Dangle.config;
+    let any = false;
     for (const p of players) {
       const i = p.index;
       readPlayer(i, players.length);
@@ -108,8 +112,9 @@ window.Dangle = window.Dangle || {};
         if (c.TOGGLE_GRAB) { if (raw && !prevRaw[i][h]) toggled[i][h] = !toggled[i][h]; prevRaw[i][h] = raw; raw = toggled[i][h]; } else toggled[i][h] = prevRaw[i][h] = false;
         p.input.grab[h] = raw;
       }
-      p.input.aimX = out.x; p.input.aimY = out.y;
+      p.input.aimX = out.x; p.input.aimY = out.y; p.input.poop = out.poop && !holdSilly; p.input.taunt = out.taunt; any = any || out.poop;
     }
+    if (!any) holdSilly = false;
     latched.clear();
     mouse.latch[0] = mouse.latch[1] = false;
   }
@@ -125,7 +130,7 @@ window.Dangle = window.Dangle || {};
   const nextRepeat = { up: 0, down: 0, left: 0, right: 0 };
   const padPrev = {};                                            // per gamepad index: previous button and stick states
   const actions = [];
-  const deviceEvents = [];                                       // {dev, act}: up/down/left/right/grabL/grabR/start
+  const deviceEvents = [];                                       // {dev, act}: up/down/left/right/grabL/grabR/poop/taunt/start
 
   // Fills and returns a reused array of action names since the last call, e.g. ['down', 'confirm'].
   function menuActions(dt) {
@@ -141,7 +146,7 @@ window.Dangle = window.Dangle || {};
       if (CONFIRM.indexOf(k) >= 0) confirm = true;
       if (BACK.indexOf(k) >= 0) back = true;
       if (k === 'Escape' || k === 'KeyP') pause = true;
-      if (k === 'Enter' || k === 'NumpadEnter' || k === 'Space') deviceEvents.push({ dev: 'key', act: 'start' });
+      if (k === 'Enter' || k === 'NumpadEnter') deviceEvents.push({ dev: 'key', act: 'start' });
       if (k === 'Escape' || k === 'Backspace') deviceEvents.push({ dev: 'key', act: 'exit' });
     }
     menuEdges.clear();
@@ -152,13 +157,13 @@ window.Dangle = window.Dangle || {};
       const dev = 'p' + padOrder.indexOf(gp.index), prev = padPrev[gp.index] || (padPrev[gp.index] = {}), b = gp.buttons;
       const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, on = (i) => !!(b[i] && b[i].pressed);
       const cur = { up: on(12) || ay < -0.55, down: on(13) || ay > 0.55, left: on(14) || ax < -0.55, right: on(15) || ax > 0.55,
-        a: on(0), b: on(1) || on(8), start: on(9), grabL: on(4) || on(6), grabR: on(5) || on(7), x: on(2) || on(3) };
+        a: on(0), b: on(1) || on(8), start: on(9), grabL: on(4) || on(6), grabR: on(5) || on(7), poop: on(2), taunt: on(3) };
       const edge = (k) => cur[k] && !prev[k];
       for (const d of DIRS) { if (cur[d]) now[d] = true; if (edge(d)) deviceEvents.push({ dev, act: d }); }
       if (edge('a')) { confirm = true; deviceEvents.push({ dev, act: 'a' }); }
       if (edge('b')) { back = true; deviceEvents.push({ dev, act: 'b' }); }
       if (edge('start')) { pause = true; deviceEvents.push({ dev, act: 'start' }); }
-      for (const g of ['grabL', 'grabR']) if (edge(g)) deviceEvents.push({ dev, act: g });
+      for (const g of ['grabL', 'grabR', 'poop', 'taunt']) if (edge(g)) deviceEvents.push({ dev, act: g });
       for (const k in cur) if (edge(k)) { state.last = dev; if (DIRS.indexOf(k) < 0) any = true; }
       padPrev[gp.index] = cur;
     }
@@ -178,17 +183,18 @@ window.Dangle = window.Dangle || {};
   }
 
   // Forget queued presses (used when a screen change should not swallow the key that caused it twice).
+  let holdSilly = false;        // the button that closed a menu is also the poop button: wait until it has been let go
   function clearMenuInput() { menuEdges.clear(); deviceEvents.length = 0; for (const k in held) held[k] = 1e-3; }
 
   function takeClick() { const c = mouse.click; mouse.click = null; return c; }
   function takeMoved() { const m = mouse.moved; mouse.moved = false; return m; }
 
   // What to call a device's controls on screen.
-  const LABEL = { k1: ['W A S D', 'Q', 'E'], k2: ['I J K L', 'U', 'O'], k3: ['Arrows', ',', '.'] };
-  function labels(dev) { return LABEL[dev] || ['Stick', 'LB', 'RB']; }
+  const LABEL = { k1: ['W A S D', 'Q', 'E', 'Space', 'F'], k2: ['I J K L', 'U', 'O', ';', 'H'], k3: ['Arrows', ',', '.', '/', 'M'] };
+  function labels(dev) { return LABEL[dev] || ['Stick', 'LB', 'RB', 'A', 'Y']; }
 
   Dangle.Input = {
-    init, poll, takePressed, state, menuActions, deviceEvents, clearMenuInput, takeClick, takeMoved, resetToggles, labels, KEYS,
+    init, poll, holdSilly() { holdSilly = true; }, takePressed, state, menuActions, deviceEvents, clearMenuInput, takeClick, takeMoved, resetToggles, labels, KEYS,
     isDown: (code) => down.has(code),
     setRoster(r) { roster = r && r.length ? r.slice() : null; },
     get pointer() { return mouse; },

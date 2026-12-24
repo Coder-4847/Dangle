@@ -19,7 +19,11 @@ Dangle.Audio = (function () {
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = volume * cfg().AUDIO_MASTER_TRIM;
-    master.connect(ctx.destination);
+    // A gentle limiter: four players, a cannon and a brass band can all happen at once.
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -10; limit.ratio.value = 8; limit.attack.value = 0.004; limit.release.value = 0.15;
+    master.connect(limit); limit.connect(ctx.destination);
+    if (Dangle.Music) Dangle.Music.start(ctx, limit);
   }
 
   const GESTURES = ['pointerdown', 'keydown', 'touchstart'];
@@ -172,9 +176,9 @@ Dangle.Audio = (function () {
       else if (e.type === 'grab') grab();
       else if (e.type === 'release') release();
       else if (e.type === 'cannon') { cannon(); whee(e.player); }
-      else if (TOYS[e.type]) TOYS[e.type]();
+      else if (TOYS[e.type]) TOYS[e.type](e);
     }
   }
 
-  return { setVolume, suspend, resume, consume, land, creak, yelp, hup, uiMove, uiConfirm, uiBack };
+  return { tone, burst, sounds: TOYS, setVolume, suspend, resume, consume, land, creak, yelp, hup, uiMove, uiConfirm, uiBack };
 })();

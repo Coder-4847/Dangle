@@ -10,6 +10,7 @@ window.Dangle = window.Dangle || {};
     let acc = 0;
     const st = {
       paused: false,
+      scale: 1,                    // slow motion: fewer steps per second, same steps
       lastSteps: 0,
       // Advance one rendered frame of dt seconds. Returns the render alpha in [0, 1).
       advance(dt) {
@@ -17,7 +18,7 @@ window.Dangle = window.Dangle || {};
         hooks.frame(dt);
         let steps = 0;
         if (!st.paused) {
-          acc += dt;
+          acc += dt * st.scale;
           while (acc >= c.STEP && steps < c.MAX_STEPS_PER_FRAME) {
             hooks.step();
             acc -= c.STEP;
@@ -50,6 +51,7 @@ window.Dangle = window.Dangle || {};
       // Run one frame of dt seconds by hand (tests and tools; no requestAnimationFrame needed).
       advance(dt) { hooks.render(stepper.advance(dt), dt); },
       setPaused(v) { stepper.paused = v; last = performance.now(); },
+      setScale(k) { stepper.scale = k; },
       isPaused() { return stepper.paused; },
       stop() { cancelAnimationFrame(raf); },
     };

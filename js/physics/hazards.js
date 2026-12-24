@@ -129,16 +129,18 @@ window.Dangle = window.Dangle || {};
         }
       }
       const g = L.spec.goal;
-      if (inRect(hx, hy, g.x, g.y, g.w, g.h)) inGoal++;
+      if (g && inRect(hx, hy, g.x, g.y, g.w, g.h)) inGoal++;
     }
 
+    if (L.party) { if (!L.started) { L.started = true; L.startT = L.t; } Dangle.Party.step(W, dt); }
     if (anyInput && !L.started) { L.started = true; L.startT = L.t; }
     L.inGoal = inGoal;                                               // for the counter over the finish zone
-    L.goalT = alive > 0 && alive === W.players.length && inGoal === alive ? L.goalT + dt : 0;
+    L.goalT = L.spec.goal && alive > 0 && alive === W.players.length && inGoal === alive ? L.goalT + dt : 0;
     if (!L.complete && L.goalT > c.GOAL_HOLD) {
       L.complete = true;
       L.completeT = L.t;
       L.time = L.t - L.startT;
+      L.gotCoin = !!(L.silly && L.silly.coin && L.silly.coin.who >= 0);
       L.events.push({ type: 'complete', time: L.time });
     }
 

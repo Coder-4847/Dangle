@@ -34,7 +34,7 @@ window.Dangle = window.Dangle || {};
       index,
       look,                       // character data (Dangle.Characters): colours + head feature
       spawn: { x, y },
-      input: { aimX: 0, aimY: 0, grab: [false, false] },
+      input: { aimX: 0, aimY: 0, grab: [false, false], poop: false, taunt: false },
       aim: { m: 0, dx: 0, dy: 0 },// processed aim: magnitude 0..1 and direction
       grab: [Dangle.Grab.newState(), Dangle.Grab.newState()],
       popT: 0,                    // >0 while the respawn pop animation plays
@@ -50,6 +50,9 @@ window.Dangle = window.Dangle || {};
       flingT: 0,                  // >0 for a moment after a well-timed release
       moved: false,               // has touched the controls since (re)appearing: nobody is swallowed by a cannon asleep
       captive: false,             // sitting in a cannon (physics/toys.js drives the bodies)
+      // Being silly (physics/silly.js): cooldowns and timers in s, what the last buttons were, numbers for the awards.
+      poopT: 0, tauntT: 0, pooped: 0, rocketT: 0, spicy: false, wasPoop: false, wasTaunt: false,
+      stats: Dangle.Silly ? Dangle.Silly.newStats() : {},
       heaving: false,             // lifting a friend or crate this step
     };
     p.head = M.Bodies.circle(x, y, c.HEAD_RADIUS, { label: 'head', collisionFilter: filter, restitution: 0 });
@@ -251,7 +254,7 @@ window.Dangle = window.Dangle || {};
     if (sp < c.FLING_MIN_SPEED || vy > 0 || heldByAnyone(W, p)) return;
     if (p.aim.m > 0 && (vx * p.aim.dx + vy * p.aim.dy) / sp < 0.4) return;
     for (const b of p.bodies) setVel(b, velX(b) * c.FLING_BOOST, velY(b) * c.FLING_BOOST);
-    p.flingT = 1.2;
+    p.flingT = 1.2; p.stats.flings++;
     if (W.level) W.level.events.push({ type: 'fling', player: p.index, x: p.head.position.x, y: p.head.position.y, speed: sp });
   }
 
@@ -403,7 +406,8 @@ window.Dangle = window.Dangle || {};
         const o = body.dg.owner;                       // dragging yourself along by a hand: slide, don't scrape
         grip = c.HEAD_GRIP * (o.aim.m > 0 && !o.heaving && (o.grab[0].pin || o.grab[1].pin) ? c.HEAD_GRIP_PULLING : 1);
       }
-      if (other.dg && other.dg.slick) grip *= c.SLICK_GRIP_SCALE;
+      const slime = !!W.level && Dangle.Silly && Dangle.Silly.slimy(W, body.position.x, body.position.y + (body.dg.kind === 'head' ? c.HEAD_RADIUS : 0), 8);
+      if (slime || (other.dg && other.dg.slick)) grip *= c.SLICK_GRIP_SCALE;
       const dynamic = !other.isStatic;
       let ovx = 0, ovy = 0;
       if (other.dg && other.dg.mover) { ovx = other.dg.mover.vx; ovy = other.dg.mover.vy; }
@@ -414,7 +418,7 @@ window.Dangle = window.Dangle || {};
       const bvx = velX(body);
       const bvy = velY(body);
       const vt = (bvx - ovx) * tx + (bvy - ovy) * ty;
-      if (body.dg.kind === 'head' && Math.abs(vt) < c.HEAD_STICK_SPEED && (grip === c.HEAD_GRIP || other.dg.belt)) grip = c.HEAD_STICK;   // planted
+      if (body.dg.kind === 'head' && Math.abs(vt) < c.HEAD_STICK_SPEED && !slime && (grip === c.HEAD_GRIP || other.dg.belt)) grip = c.HEAD_STICK;   // planted
       let dv = Math.min(Math.abs(vt), grip * c.GRAVITY * up * dt);
       if (dv <= 0) continue;
       const sgn = vt > 0 ? 1 : -1;
@@ -450,7 +454,7 @@ window.Dangle = window.Dangle || {};
     Dangle.World.teleport(p.hands[1], x + c.ARM_RELAX_X, y + c.ARM_RELAX_Y);
     p.tilt = p.tiltPrev = p.tiltVel = 0;
     p.holdT = p.flingT = 0;
-    p.captive = p.moved = false;
+    p.captive = p.moved = p.spicy = false; p.pooped = p.rocketT = 0;
     p.grab[0].numbT = p.grab[1].numbT = 0;
     p.standT = 0.1;                 // respawned just above the floor: braced at once, so held input doesn't shove you
     solid(p.hands[0], true); solid(p.hands[1], true);

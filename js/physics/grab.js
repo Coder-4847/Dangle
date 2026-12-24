@@ -17,6 +17,7 @@ window.Dangle = window.Dangle || {};
       coyoteT: 0,         // time left to still use the last contact (s)
       lastBody: null,     // last contact, remembered for coyote grabs...
       lastLX: 0, lastLY: 0, // ...as an anchor in that body's local (rotating) frame
+      slimy: false,       // it landed in poop
       iceT: 0,            // s this grip has been on ice
       numbT: 0,           // s until a hand that slipped off ice can grab again
       contact: null,      // body touched this step (debug / glow)
@@ -128,6 +129,7 @@ window.Dangle = window.Dangle || {};
     });
     g.target = body;
     g.iceT = 0;
+    g.slimy = !!Dangle.Silly && Dangle.Silly.slimy(W, ax, ay, cfg().HAND_RADIUS * 0.6, body);
     g.lastBody = null;
     Dangle.World.addConstraint(W, g.pin);
     if (W.level) W.level.events.push({ type: 'grab', x: ax, y: ay, friend: !!body.dg.owner });
@@ -158,9 +160,9 @@ window.Dangle = window.Dangle || {};
     const held = p.input.grab[i];
 
     if (g.pin) {
-      if (g.target.dg.slick) {                                 // ice: the grip slides, then goes
+      if (g.target.dg.slick || g.slimy) {                      // ice (or poop): the grip slides, then goes
         g.iceT += dt;
-        if (held && g.iceT > c.ICE_HOLD) {
+        if (held && g.iceT > (g.slimy ? c.POOP_HOLD : c.ICE_HOLD)) {
           if (W.level) W.level.events.push({ type: 'slip', x: hand.position.x, y: hand.position.y });
           release(W, g); g.numbT = c.ICE_NUMB; g.held = held; return;
         }

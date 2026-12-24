@@ -1,11 +1,12 @@
 // Run every automated check: node tools/check-all.js   (independent checks run side by side)
-// physics stress tests, saved solutions of every level, the playground's scripted player, level linter, saves, smoke, camera.
+// physics stress tests, saved solutions of every level, the playground's scripted player, level linter, saves, smoke, camera, poop/coins/bird/party games.
 const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
 const checks = [
   ['physics stress tests', 'sim-test.js'],
   ['all levels finishable', 'solver.js', '--check'],
+  ['silly stuff and party', 'silly-test.js'],
   ['playground bot', 'playground-test.js'],
   ['level linter selftest', 'lint-levels.js', '--selftest'],
   ['level linter', 'lint-levels.js'],

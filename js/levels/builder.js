@@ -20,7 +20,7 @@ window.Dangle = window.Dangle || {};
     const W = def.w ? at(def.w) : c.STAGE_W, H = def.h ? at(def.h) : c.STAGE_H;
     const spec = {
       id: def.id, name: def.name, theme: def.theme, w: W, h: H,
-      blocks: [], movers: [], ropes: [], crates: [], hazards: [], trampolines: [], winds: [], toys: [], hints: def.hints || [],
+      blocks: [], movers: [], ropes: [], crates: [], hazards: [], trampolines: [], winds: [], toys: [], coin: null, chilies: [], balls: [], bird: def.bird !== false, party: null, hints: def.hints || [],
       checkpoints: [], spawns: [], goal: null, bounds: { minX: 0, maxX: W, minY: 0, maxY: H }, killY: H + 45,
     };
     const spawnsAt = (x, y, n) => Array.from({ length: n || 4 }, (_, i) => ({ x: at(x) + (i - 1.5) * 52, y: at(y) - c.HEAD_RADIUS - 4 }));
@@ -82,6 +82,10 @@ window.Dangle = window.Dangle || {};
       train(y, w, n, gap, speed, phase) { toy('train', { x0: at(-1.4 - w), x1: W + at(1.4 + w), y: at(y), w: at(w), h: at(0.42), n, gap: at(gap), speed, phase }); return s; },
       // ---- people ----
       spawn(x, y) { spec.spawns = spawnsAt(x, y); return s; },
+      // ---- treats ----
+      coin(x, y) { spec.coin = { x: at(x), y: at(y) }; return s; },
+      chili(x, y) { spec.chilies.push({ x: at(x), y: at(y) }); return s; },
+      ball(x, y, r, mass) { spec.balls.push({ x: at(x), y: at(y), r, mass }); return s; },
       // A cannon on the start pillar: everybody waits to its left (in two rows if it's tight), not inside it.
       settle() {
         const sp = spec.spawns, gun = spec.toys.find((t) => t.kind === 'cannon' && sp.some((q) => Math.abs(q.x - t.x) < 110 && Math.abs(q.y - t.y) < 110));

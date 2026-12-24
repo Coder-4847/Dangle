@@ -1,5 +1,5 @@
 // Plays levels by itself, to prove each one can be finished by ONE player with nothing but the stick (8 directions)
-// and the two grab buttons, each choice held for at least 0.15 s.
+// and the two grab buttons, each choice held for at least 0.15 s, bringing the gold coin along (no poop, no bird).
 //   node tools/solver.js <id> [...more ids]     search for a solution and save it (tools/solutions.json)
 //   node tools/solver.js --all [--missing]      every level, a few processes side by side
 //   node tools/solver.js --check                replay every saved solution from a fresh load (what check-all runs)
@@ -11,7 +11,7 @@ const path = require('path');
 const fs = require('fs');
 global.window = global;
 global.Matter = require('../js/lib/matter.min.js');
-for (const f of ['config', 'core/characters', 'physics/world', 'physics/grab', 'physics/player', 'physics/surfaces', 'physics/hazards', 'physics/toys',
+for (const f of ['config', 'core/characters', 'physics/world', 'physics/grab', 'physics/player', 'physics/surfaces', 'physics/hazards', 'physics/toys', 'physics/silly',
   'levels/builder', 'levels/levels', 'levels/worlds', 'levels/world-levels-1', 'levels/world-levels-2', 'levels/playground', 'levels/loader']) {
   require(path.join('..', 'js', f + '.js'));
 }
@@ -36,10 +36,11 @@ const P_NUM = ['popT', 'respawns', 'deadT', 'deaths', 'tilt', 'tiltPrev', 'tiltV
 const G_NUM = ['held', 'wantT', 'coyoteT', 'lastLX', 'lastLY', 'iceT', 'numbT'];
 const L_NUM = ['t', 'started', 'startT', 'complete', 'completeT', 'time', 'checkpoint', 'goalT', 'inGoal'];
 const pick = (o, keys) => { const r = {}; for (const k of keys) r[k] = o[k]; return r; };
+const coinOf = (W) => W.level.silly.coin, got = (W) => !coinOf(W) || coinOf(W).who >= 0;      // the coin has to come along to the finish
 function save(W) {
   const ix = (b) => (b ? W._ix.get(b) : -1);
   return {
-    time: W.time, L: pick(W.level, L_NUM), toys: W.level.toys.map((t) => JSON.stringify(t.s)),
+    time: W.time, L: pick(W.level, L_NUM), toys: W.level.toys.map((t) => JSON.stringify(t.s)), coin: coinOf(W) ? [coinOf(W).who, coinOf(W).x, coinOf(W).y, coinOf(W).t] : null,
     b: W.dynamic.map((b) => [b.position.x, b.position.y, b.positionPrev.x, b.positionPrev.y, b.angle, b.anglePrev, b.velocity.x, b.velocity.y, b.angularVelocity, b.speed, b.collisionFilter.mask, b.dg.mover ? b.dg.mover.vx : 0, b.dg.mover ? b.dg.mover.vy : 0, b._bounceAt]),
     off: W._all.map((b) => (b.dg.off ? 1 : 0)),
     p: W.players.map((p) => ({ n: pick(p, P_NUM), aim: Object.assign({}, p.aim), in: [p.input.aimX, p.input.aimY, p.input.grab[0], p.input.grab[1]],
@@ -50,6 +51,7 @@ function load(W, s) {
   const at = (i) => (i < 0 ? null : W._all[i]);
   W.time = s.time; Object.assign(W.level, s.L); W.level.events.length = 0;
   W.level.toys.forEach((t, i) => { t.s = JSON.parse(s.toys[i]); });
+  if (s.coin) { const k = coinOf(W); [k.who, k.x, k.y, k.t] = s.coin; }
   W.dynamic.forEach((b, i) => {
     const v = s.b[i];
     b.position.x = v[0]; b.position.y = v[1]; b.positionPrev.x = v[2]; b.positionPrev.y = v[3]; b.angle = v[4]; b.anglePrev = v[5];
@@ -107,7 +109,7 @@ function fresh(id) { const W = D.Level.load(D.Levels.spec(id), 1); prepare(W); f
 function replay(id, moves, each) {
   const W = fresh(id);
   for (const m of moves) { if (!move(W, m, each)) break; if (W.level.complete) break; }
-  return { ok: W.level.complete && W.players[0].deaths === 0, time: W.level.time };
+  return { ok: W.level.complete && W.players[0].deaths === 0 && got(W), time: W.level.time };
 }
 
 // ---- search ---------------------------------------------------------------------------------------------
@@ -116,7 +118,7 @@ function key(W) {
   const p = W.players[0], h = p.head.position, q = (v, s) => Math.round(v / s);
   const pin = p.grab.map((g) => (g.pin ? W._ix.get(g.target) : '')).join('.');
   const busy = W.level.toys.map((t) => (t.s.st !== undefined ? t.s.st : t.s.gone > 0 ? 9 : '')).join('');
-  return `${q(h.x, 0.3 * R)},${q(h.y, 0.3 * R)},${pin},${q(D.Player.velX(p.head), 300)},${q(D.Player.velY(p.head), 350)},${p.captive ? 1 : 0},${busy}`;
+  return `${q(h.x, 0.3 * R)},${q(h.y, 0.3 * R)},${pin},${q(D.Player.velX(p.head), 300)},${q(D.Player.velY(p.head), 350)},${p.captive ? 1 : 0},${got(W) ? 1 : 0},${busy}`;
 }
 function solve(id, seconds, seed) {
   const rnd = rng(seed || 1), W = fresh(id), g = W.level.spec.goal, gx = g.x + g.w / 2, gy = g.y + g.h / 2;
@@ -124,7 +126,7 @@ function solve(id, seconds, seed) {
   const add = (parent, m, cost) => {
     const k = key(W), old = cells.get(k), H = W.players[0].head.position;
     if (old && old.node.cost <= cost) return null;
-    const dist = Math.hypot(Math.max(0, Math.abs(H.x - gx) - g.w / 2), Math.max(0, Math.abs(H.y - gy) - g.h / 2)) / R;
+    const k0 = coinOf(W), dist = !got(W) ? 6 + Math.hypot(H.x - k0.x, H.y - k0.y) / R : Math.hypot(Math.max(0, Math.abs(H.x - gx) - g.w / 2), Math.max(0, Math.abs(H.y - gy) - g.h / 2)) / R;
     const node = { parent, m, cost, s: save(W), dist };                // never changed again: later moves were built on it
     if (old) old.node = node; else { const c = { n: 0, node }; cells.set(k, c); list.push(c); }
     return node;
@@ -160,7 +162,7 @@ function solve(id, seconds, seed) {
       if (!node && !W.level.complete) break;                           // a faster way here is known: go on from that one later
       from = node || { parent: from, m, cost, dist: 0 };
       if (from.dist < closest) { closest = from.dist; where = W.players[0].head.position; where = [(where.x / R).toFixed(1), (where.y / R).toFixed(1)]; }
-      if (W.level.complete) { best = from; break; }
+      if (W.level.complete) { if (got(W)) best = from; break; }
     }
   }
   if (!best) return { ok: false, tries, cells: list.length, closest, where };

@@ -88,7 +88,7 @@ window.Dangle = window.Dangle || {};
       flagAge[i] = on ? (flagAge[i] || 0) + dt : 0;
       flag(ctx, c.x, c.y, 92, on ? theme.accent : 'rgba(255,255,255,0.75)', L.t, on ? Math.max(0, 1 - flagAge[i] / 0.6) : 0);
     });
-    finish(ctx, W, theme);
+    if (L.spec.goal) finish(ctx, W, theme);
   }
 
   // In front of them. The view is a world rect.

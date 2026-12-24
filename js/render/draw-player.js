@@ -74,6 +74,7 @@ window.Dangle = window.Dangle || {};
       s.t += dt;
       s.creakT -= dt;
       const gripping = !!(p.grab[0].pin || p.grab[1].pin);
+      if (p.rocketT > 0 && Dangle.Fx) Dangle.Fx.trail(p.head.position.x, p.head.position.y, '#ffc93c', dt);
       if (Dangle.Audio && gripping && Math.max(p.stretch[0], p.stretch[1]) > c.AUDIO_CREAK_STRETCH && s.creakT <= 0) {
         Dangle.Audio.creak();
         s.creakT = c.AUDIO_CREAK_COOLDOWN;
@@ -136,13 +137,14 @@ window.Dangle = window.Dangle || {};
     let pop = 1;
     if (p.popT > 0) { const t = 1 - p.popT / 0.4; pop = t < 0.6 ? 0.3 + t / 0.6 * 0.9 : 1.2 - (t - 0.6) / 0.4 * 0.2; }
 
+    Dangle.DrawSilly.flames(ctx, p, ph.x, ph.y, r, s.t);
     for (let i = 0; i < 2; i++) drawArm(ctx, ph.x, ph.y, hp[i].x, hp[i].y, p.stretch[i], ch, r, s.lagX[i], s.lagY[i], s.standing ? ph.y + c.HEAD_RADIUS - 2 : undefined);
 
     // Head: landing squash (bottom stays put), stretch along the velocity, cosmetic tilt, respawn pop.
     const vx = Dangle.Player.velX(p.head), vy = Dangle.Player.velY(p.head);
     const sp = Math.hypot(vx, vy);
     const e = Math.min(0.2, sp / 5200);
-    const tilt = p.tiltPrev + (p.tilt - p.tiltPrev) * alpha;
+    const tilt = p.tiltPrev + (p.tilt - p.tiltPrev) * alpha + (p.tauntT > 0 ? Math.sin(p.tauntT * 21) * 0.34 : 0);
     const hs = Dangle.CharArt.headSprite(ch, res);
     ctx.save();
     ctx.translate(ph.x, ph.y + s.q * r * 0.8);
@@ -153,7 +155,9 @@ window.Dangle = window.Dangle || {};
     }
     ctx.rotate(tilt);
     ctx.drawImage(hs.canvas, -hs.ox, -hs.oy, hs.w, hs.h);
+    if (p.spicy) { ctx.globalAlpha = 0.45 + 0.15 * Math.sin(s.t * 9); ctx.fillStyle = '#ff2a1a'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     Dangle.Faces.draw(ctx, s.face, s, tilt, r, ch);
+    Dangle.DrawSilly.onHead(ctx, W, p, r, s.t);
     ctx.restore();
 
     // Hands, thumbs kept up whichever way the arm points. A fresh grip gives a quick squeeze and a ring.
@@ -173,6 +177,7 @@ window.Dangle = window.Dangle || {};
       Dangle.CharArt.drawHand(ctx, i, s.clench[i], c.HAND_RADIUS);
       ctx.restore();
     }
+    Dangle.DrawSilly.bubble(ctx, p, ph.x, ph.y, r);
   }
 
   function draw(ctx, W, alpha) {

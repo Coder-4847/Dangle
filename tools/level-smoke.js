@@ -50,7 +50,7 @@ function test(id, n) {
   return errs;
 }
 
-const only = process.argv[2], ids = D.Levels.list().map((d) => d.id).filter((i) => !only || i === only);
+const only = process.argv[2], ids = D.Levels.list().map((d) => d.id).filter((i) => (only ? i === only : !/^party/.test(i)));   // party games: silly-test.js
 let bad = 0;
 for (const id of ids) { const e = [1, 2, 3, 4].flatMap((n) => test(id, n)); if (e.length) { bad++; console.log(`FAIL  ${id}\n      ${e.join('\n      ')}`); } }
 const round = () => { const t = performance.now(); for (let i = 0; i < 20; i++) { const W = D.Level.load(D.Levels.spec('w8-5'), 4); run(W, 0.1); D.Level.unload(W); } return performance.now() - t; };

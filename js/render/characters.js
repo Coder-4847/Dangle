@@ -6,7 +6,7 @@ window.Dangle = window.Dangle || {};
   const C = () => Dangle.Kit;
   const cache = new Map();
   const HEAD_PAD = 8;
-  const HAT_ROOM = 30;
+  const HAT_ROOM = 34;
 
   function visualR() { return Dangle.config.HEAD_RADIUS + 2; }
 
@@ -74,11 +74,11 @@ window.Dangle = window.Dangle || {};
   };
 
   function headSprite(ch, res) {
-    const key = 'h:' + ch.id + ':' + res;
+    const own = ch.outfit && ch.outfit.hat, key = 'h:' + ch.id + ':' + res + ':' + (own || '');
     let s = cache.get(key);
     if (s) return s;
     const r = visualR();
-    const w = 2 * (r + HEAD_PAD + 10);
+    const w = 2 * (r + HEAD_PAD + 12);
     const h = r + HEAD_PAD + r + HAT_ROOM + HEAD_PAD;
     s = C().sprite(w, h, res, (g) => {
       g.translate(w / 2, HAT_ROOM + r + HEAD_PAD);
@@ -92,7 +92,8 @@ window.Dangle = window.Dangle || {};
       g.fillStyle = C().shade(ch.body, 0.35);
       g.beginPath(); g.ellipse(-r * 0.5, -r * 0.62, r * 0.2, r * 0.1, -0.75, 0, Math.PI * 2); g.fill();
       g.restore();
-      if (HATS[ch.hat]) HATS[ch.hat](g, r, ch, head);
+      const wear = Dangle.Outfits.HATS[own] || HATS[ch.hat];
+      if (wear) wear(g, r, ch, head);
     });
     s.ox = w / 2;                    // where the head centre sits inside the sprite
     s.oy = HAT_ROOM + r + HEAD_PAD;

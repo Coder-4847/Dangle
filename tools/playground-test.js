@@ -93,7 +93,7 @@
   const path = require('path');
   global.window = global;
   global.Matter = require('../js/lib/matter.min.js');
-  for (const f of ['config', 'core/characters', 'physics/world', 'physics/grab', 'physics/player', 'physics/surfaces', 'physics/hazards', 'physics/toys',
+  for (const f of ['config', 'core/characters', 'physics/world', 'physics/grab', 'physics/player', 'physics/surfaces', 'physics/hazards', 'physics/toys', 'physics/silly',
     'levels/builder', 'levels/levels', 'levels/playground', 'levels/loader']) require(path.join('..', 'js', f + '.js'));
   const G = global.Dangle, verbose = process.argv.includes('-v');
   const W = G.Level.load(G.Levels.spec('playground'), 1);

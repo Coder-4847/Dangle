@@ -34,6 +34,13 @@ window.Dangle = window.Dangle || {};
     return reg(W, b, 'crate', { size: { w: size, h: size } });
   }
 
+  // A bouncy, grabbable ball.
+  function ball(W, x, y, r, mass) {
+    const b = M.Bodies.circle(x, y, r, { friction: 0.02, frictionStatic: 0.1, restitution: 0.72, frictionAir: 0.004 });
+    M.Body.setMass(b, mass);
+    return reg(W, b, 'ball', { size: { w: 2 * r, h: 2 * r } });
+  }
+
   // A static block that Dangle.Toys moves itself (hooks, wheels, train carts): drawn and interpolated like a
   // moving platform, carries heads and hands the same way, but ignores the mover timetable below.
   function driven(W, x, y, w, h, kind) {
@@ -126,5 +133,5 @@ window.Dangle = window.Dangle || {};
     }
   }
 
-  Dangle.Surfaces = { block, crate, rope, mover, driven, preStep, postStep };
+  Dangle.Surfaces = { block, crate, ball, rope, mover, driven, preStep, postStep };
 })();

@@ -117,6 +117,27 @@ Dangle.config = {
   CANNON_FUSE: 0.7,         // s before a fixed cannon fires
   CANNON_WAIT: 3.2,         // s before a sweeping one fires on its own
 
+  // --- Being silly (js/physics/silly.js) ---
+  POOP_R: 15,
+  POOP_COOLDOWN: 1.1,       // s
+  POOP_BOOST: 185,          // px/s of upward hop (17 px high: a nudge, not a jetpack)
+  POOP_LIFE: 14,            // s one stays on the ground
+  POOP_HAT: 5,              // s one stays on your head
+  POOP_HOLD: 0.45,          // s a grip on a pooped-on spot lasts
+  ROCKET_SPEED: 1050,       // px/s after a chilli
+  ROCKET_TIME: 0.55,        // s of flames (looks only)
+  CHILI_BACK: 7,            // s until it grows back
+  TAUNT_TIME: 1.3,
+  TAUNT_SCARE: 430,         // px within which a taunt scares the bird
+  COIN_R: 24,
+  BIRD_FIRST: 14,           // s into a level before it can show up
+  BIRD_AGAIN: 26,
+  BIRD_SPEED: 230,          // px/s
+  BIRD_KEEP: 11,            // s it shows off with the coin before flying away
+  PARTY_READY: 3,           // s of countdown before a party game
+  SLOWMO: 0.3,              // game speed during a close finish...
+  SLOWMO_TIME: 0.9,         // ...and for how long (real seconds)
+
   // --- Stage: one level = one screen ---
   STAGE_W: 1600, STAGE_H: 900,
 

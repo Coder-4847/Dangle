@@ -1,7 +1,7 @@
 // Entry point and session orchestrator. Owns the phases (menu / play / pause / results), the world, the iris wipes
 // between them, and result saving. Menus are in js/ui/*, gameplay in js/physics/*.
 //   ?dev=1            unlock everything, debug overlay + tuning panel, L = next level, R = instant restart
-//   ?level=<id>       skip the menus and play a level (w1-1 ... w8-5, playground); &players=1..4
+//   ?level=<id>       skip the menus and play a level (w1-1 ... w8-5, playground, party-coins / -hoops / -hang); &players=1..4
 //   ?theme=<id>       draw any level in another world's colours
 //   ?stress=1         physics stress-test results; ?stress=<name> plays one scenario live
 (function () {
@@ -35,6 +35,7 @@
   let saved = false, shown = false;   // this finish: result stored? results screen opened?
   let wipe = null;             // { t, dir: 'out'|'in', fn }
   let avgDt = 1 / 60, slow = false;     // struggling to keep up: the backdrop stops moving, which halves the work
+  let slowT = 0, closeSeen = false;     // slow motion: real seconds left; this level's close finish already had its moment
   const targets = [];          // camera targets, reused every frame
   const tmp = { x: 0, y: 0, a: 0 };
   const RESTART_HOLD = 0.6, WIPE = 0.32;
@@ -63,6 +64,8 @@
     Dangle.Input.state.mouseEnabled = s.mouseAim;
     Dangle.Input.resetToggles();
     if (Dangle.Audio) Dangle.Audio.setVolume(s.volume);
+    if (Dangle.Music) Dangle.Music.setVolume(s.music);
+    Dangle.Wardrobe.dress(s.outfits);
   }
 
   // ---- world lifecycle ----
@@ -75,17 +78,17 @@
     unloadWorld();
     state.levelId = id; state.players = players;
     const spec = Dangle.Levels.spec(id);
-    W = Dangle.Level.load(spec, players, Dangle.Storage.getSettings().chars);
+    W = Dangle.Level.load(spec, players, Dangle.Storage.getSettings().chars, { bird: true });
     Dangle.Camera.setLevel({ bounds: spec.bounds, whole: spec.w <= cfg.STAGE_W && spec.h <= cfg.STAGE_H });
     Dangle.Input.setRoster(state.roster && state.roster.length === players ? state.roster : null);
     W.themeId = state.themeId = themeOverride || spec.theme;
     buildArt();
     Dangle.Fx.reset();
-    Dangle.DrawLevel.reset();
+    Dangle.DrawLevel.reset(); Dangle.HudParty.reset();
     applySettings();
     if (dev) Dangle.Tuning.setLevel(id);
     restartHold = 0;
-    saved = shown = false;
+    saved = shown = false; slowT = 0; closeSeen = false;
   }
   function startStress() {
     unloadWorld();
@@ -122,7 +125,7 @@
       doWipe(() => {
         const id = state.levelId;
         unloadWorld(); setPhase('menu');
-        Dangle.Menu.openPath(Dangle.Worlds.parse(id) ? [['main'], ['lobby'], ['worlds', { id }]] : [['main']]);
+        Dangle.Menu.openPath(/^party-/.test(id) ? [['main'], ['lobby', { to: 'party' }], ['party', { id }]] : Dangle.Worlds.parse(id) ? [['main'], ['lobby'], ['worlds', { id }]] : [['main']]);
       });
     },
   };
@@ -132,15 +135,47 @@
   function handleCompletion() {
     const L = W.level;
     if (!L || !L.complete) return;
+    if (L.party) { partyOver(L); return; }
     const real = Dangle.Worlds.parse(state.levelId), deaths = W.players.reduce((s, p) => s + p.deaths, 0);
-    if (!saved) { saved = true; L.result = real && Dangle.Storage.recordResult(state.levelId, L.time, deaths); }
+    if (!saved) { saved = true; L.result = real && Dangle.Storage.recordResult(state.levelId, L.time, deaths, L.gotCoin); }
     // Let the confetti and happy faces play for a moment first.
     if (shown || state.phase !== 'play' || L.t - L.completeT < (real ? 1.3 : 2.5)) return;
     shown = true;
     if (!real) { Session.restart(); return; }
     setPhase('results');
-    const chars = Dangle.Storage.getSettings().chars;
-    Dangle.Menu.open('results', Object.assign({}, L.result, { id: state.levelId, name: L.spec.name, time: L.time, players: W.players.map((p) => ({ char: chars[p.index], deaths: p.deaths })) }), true);
+    const chars = Dangle.Storage.getSettings().chars, awards = Dangle.Awards.give(W.players);
+    if (L.result.opened.length) Dangle.Audio.reward();
+    Dangle.Menu.open('results', Object.assign({}, L.result, { id: state.levelId, name: L.spec.name, time: L.time, players: W.players.map((p, i) => ({ char: chars[p.index], deaths: p.deaths, award: awards[i] })) }), true);
+  }
+  function partyOver(L) {
+    if (shown || state.phase !== 'play' || L.t - L.completeT < 1.8) return;
+    shown = true;
+    const G = L.party, chars = Dangle.Storage.getSettings().chars, awards = Dangle.Awards.give(W.players), teams = G.kind === 'hoops' && !G.solo;
+    const rec = G.solo ? Dangle.Storage.recordParty(state.levelId, Math.round(G.scores[0] * 10) / 10) : null;
+    setPhase('results');
+    Dangle.Menu.open('partyresults', Object.assign({ id: state.levelId, teams, players: W.players.map((p, i) => { const team = Dangle.Party.team(i); return { char: chars[i], team, score: G.scores[teams ? team : i], won: G.winners.includes(i), award: awards[i] }; }) }, rec), true);
+  }
+
+  // ---- slow motion ---- when the last friend comes flying into the finish, on a basket, and when a round is decided.
+  function slowMotion(dt) {
+    const L = W && W.level;
+    if (L && state.phase === 'play') {
+      if (L.goalT > 0 && !closeSeen) {
+        closeSeen = true;
+        if (W.players.some((p) => !p.dead && p.standT <= 0 && Math.hypot(Dangle.Player.velX(p.head), Dangle.Player.velY(p.head)) > 380)) slowT = cfg.SLOWMO_TIME;
+      }
+      for (const e of L.events) if (e.type === 'score' || e.type === 'round') slowT = cfg.SLOWMO_TIME;
+    }
+    slowT = Math.max(0, slowT - dt);
+    const k = slowT > 0 ? cfg.SLOWMO + (1 - cfg.SLOWMO) * Math.max(0, 1 - slowT / 0.25) : 1;
+    if (loop) loop.setScale(k);
+    return k;
+  }
+  function music() {
+    const m = Dangle.Music;
+    if (!m) return;
+    m.play(state.phase === 'menu' || !W ? 'menu' : W.level && W.level.party ? 'party' : W.themeId);
+    m.setQuiet(state.phase === 'pause'); m.update();
   }
 
   // ---- per frame ----
@@ -158,6 +193,7 @@
   function frame(dt) {
     const I = Dangle.Input;
     if (state.phase === 'play') { avgDt += (Math.min(dt, 0.1) - avgDt) * 0.012; if (avgDt > 0.026) slow = true; }
+    music();
     const actions = I.menuActions(dt);
     if (I.takePressed('Backquote')) { debugOn = !debugOn; if (dev) Dangle.Tuning.setVisible(debugOn); }
 
@@ -171,13 +207,14 @@
     else if (W && !locked && !session && state.phase === 'play') gameInput(dt, actions);
 
     if (W && state.phase !== 'pause') {
-      Dangle.Debug.tick(dt, W);
+      const real = dt; dt *= slowMotion(real);
+      Dangle.Debug.tick(real, W);
       Dangle.DrawPlayer.update(W, dt);
       Dangle.Fx.consume(W);
       Dangle.Splat.consume(W);
       Dangle.Splat.update(W, layer, dt);
       if (Dangle.Audio) Dangle.Audio.consume(W);
-      if (W.level) W.level.events.length = 0;
+      if (W.level) { if (W.level.party) Dangle.HudParty.consume(W); W.level.events.length = 0; }
       Dangle.Fx.update(dt);
       if (!session) handleCompletion();
       else if (session.finished && (restartT -= dt) <= 0) startStress();
@@ -205,7 +242,9 @@
     Dangle.DrawToys.front(ctx, W, alpha, th);
     Dangle.DrawWorld.draw(ctx, W, alpha, layer);
     Dangle.DrawLevel.middle(ctx, W, dt);
+    Dangle.DrawSilly.back(ctx, W, alpha);
     Dangle.DrawPlayer.draw(ctx, W, alpha);
+    Dangle.DrawSilly.front(ctx, W);
     Dangle.Splat.draw(ctx);
     Dangle.Fx.draw(ctx);
     Dangle.DrawLevel.front(ctx, W, view.x0 - 12, view.y0 - 12, view.x1 + 12, view.y1 + 12);
@@ -217,7 +256,7 @@
     if (viewW < 2 || viewH < 2) return;                    // hidden pane: nothing to draw into
     if (W) {
       drawWorld(alpha, dt);
-      if (!session) Dangle.Hud.draw(ctx, W, viewW, viewH, { restartHold: restartHold / RESTART_HOLD, playing: state.phase === 'play' });
+      if (!session) Dangle.Hud.draw(ctx, W, viewW, viewH, { dt, restartHold: restartHold / RESTART_HOLD, playing: state.phase === 'play' });
     }
     Dangle.Menu.draw(ctx, viewW, viewH, dpr);
     renderMs += (performance.now() - t0 - renderMs) * 0.05;

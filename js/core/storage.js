@@ -9,7 +9,7 @@ window.Dangle = window.Dangle || {};
   const OPEN_NEXT = 3;                           // levels to finish before the next world opens
   const AHEAD = 2;                               // levels open beyond the ones you've finished, so nobody gets stuck
 
-  const DEFAULT_SETTINGS = { volume: 0.8, toggleGrab: false, assist: false, reduceShake: false, mouseAim: false, chars: [0, 1, 2, 3] };
+  const DEFAULT_SETTINGS = { volume: 0.8, music: 0.5, toggleGrab: false, assist: false, reduceShake: false, mouseAim: false, chars: [0, 1, 2, 3], outfits: {} };
 
   let persistent = true;              // false when localStorage is unavailable
   const memory = {};                  // fallback store
@@ -32,17 +32,19 @@ window.Dangle = window.Dangle || {};
     const s = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     if (!raw || typeof raw !== 'object') return s;
     const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
-    s.volume = num(raw.volume, 0, 1, s.volume);
+    s.volume = num(raw.volume, 0, 1, s.volume); s.music = num(raw.music, 0, 1, s.music);
+    if (raw.outfits && typeof raw.outfits === 'object') for (const ch of Dangle.Characters.list) if (raw.outfits[ch.id]) s.outfits[ch.id] = Dangle.Wardrobe.clean(raw.outfits[ch.id]);
     for (const k of ['toggleGrab', 'assist', 'reduceShake', 'mouseAim']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
     if (Array.isArray(raw.chars)) s.chars = s.chars.map((d, i) => num(raw.chars[i], 0, 99, d) | 0);
     return s;
   }
   function sanitizeProgress(raw) {
-    const p = { levels: {} }, src = raw && typeof raw === 'object' && raw.levels;
+    const p = { levels: {}, party: {} }, src = raw && typeof raw === 'object' && raw.levels;
+    if (raw && raw.party && typeof raw.party === 'object') for (const k in raw.party) if (/^party-\w+$/.test(k) && typeof raw.party[k] === 'number' && isFinite(raw.party[k])) p.party[k] = raw.party[k];
     if (!src || typeof src !== 'object') return p;
     for (const id of Object.keys(src)) {
       const r = src[id];
-      if (r && typeof r === 'object' && Dangle.Worlds.parse(id)) p.levels[id] = { done: !!r.done, best: typeof r.best === 'number' && r.best > 0 && isFinite(r.best) ? r.best : 0, clean: !!r.clean };
+      if (r && typeof r === 'object' && Dangle.Worlds.parse(id)) p.levels[id] = { done: !!r.done, best: typeof r.best === 'number' && r.best > 0 && isFinite(r.best) ? r.best : 0, clean: !!r.clean, coin: !!r.coin };
     }
     return p;
   }
@@ -57,12 +59,21 @@ window.Dangle = window.Dangle || {};
   function record(id) { if (!progress) init(); return progress.levels[id] || null; }
 
   // Called when a level is finished.
-  function recordResult(id, time, deaths) {
-    const prev = record(id) || { done: false, best: 0, clean: false };
+  function recordResult(id, time, deaths, coin) {
+    const prev = record(id) || { done: false, best: 0, clean: false, coin: false }, before = coins();
     const first = !prev.done, clean = deaths === 0, newBest = first || time < prev.best;
-    progress.levels[id] = { done: true, best: newBest ? time : prev.best, clean: prev.clean || clean };
+    progress.levels[id] = { done: true, best: newBest ? time : prev.best, clean: prev.clean || clean, coin: !!(prev.coin || coin) };
     write(KEY_PROGRESS, progress);
-    return { first, newBest, clean, best: progress.levels[id].best, prevBest: prev.best };
+    return { first, newBest, clean, coin: !!coin, newCoin: !!coin && !prev.coin, coins: coins(), opened: Dangle.Wardrobe.opened(before, coins()), best: progress.levels[id].best, prevBest: prev.best };
+  }
+
+  function coins() { let n = 0; for (const id in progress.levels) if (progress.levels[id].coin) n++; return n; }
+  // Party games on your own: a personal best. Returns { best, newBest }.
+  function recordParty(id, score) {
+    if (!progress) init();
+    const old = progress.party[id] || 0, newBest = score > old;
+    if (newBest) { progress.party[id] = score; write(KEY_PROGRESS, progress); }
+    return { best: Math.max(old, score), newBest: newBest && old > 0 };
   }
 
   // ---- unlock rules ----
@@ -84,11 +95,11 @@ window.Dangle = window.Dangle || {};
   function totals() { let done = 0, clean = 0; for (const w of Dangle.Worlds.list) { const q = worldProgress(w.id); done += q.done; clean += q.clean; } return { done, clean, total: Dangle.Worlds.total }; }
   // The first unfinished level that's open (where the level select starts).
   function nextUp() { return Dangle.Worlds.allIds().find((id) => !isDone(id) && levelUnlocked(id)) || Dangle.Worlds.levelId(1, 1); }
-  function reset() { progress = { levels: {} }; write(KEY_PROGRESS, progress); }
+  function reset() { progress = { levels: {}, party: {} }; write(KEY_PROGRESS, progress); }
 
   Dangle.Storage = {
     init, getSettings, saveSettings, record, recordResult, reset, sanitizeSettings, sanitizeProgress,
-    isDone, worldProgress, worldUnlocked, levelUnlocked, totals, nextUp, OPEN_NEXT, DEFAULT_SETTINGS,
+    coins: () => { if (!progress) init(); return coins(); }, recordParty, partyBest: (id) => { if (!progress) init(); return progress.party[id] || 0; }, isDone, worldProgress, worldUnlocked, levelUnlocked, totals, nextUp, OPEN_NEXT, DEFAULT_SETTINGS,
     get persistent() { return persistent; },
     get dev() { return dev; },
   };

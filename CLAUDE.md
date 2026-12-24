@@ -3,9 +3,9 @@
 2D physics co-op platformer (browser, Canvas 2D, Matter.js). A blobby head with two stretchy arms: grab, swing, heave, fling. Inspired by the *formula* of Heave Ho; **no reuse** of its name, art, audio or characters.
 1-4 players on one screen (3 keyboard sets + 4 pads), 40 handmade levels in 8 worlds, every level soloable. Fully offline static site, no build step.
 
-**THE REMAKE (current work, overrides `docs/MASTER_PROMPT.md`):** 3 phases: 1 feel + characters (done), 2 new art, UI and levels (done),
-3 silly features (poop button, coins, pest bird, minigames), audio, launch. Plan and status: top of `PROGRESS.md`. Stop after each phase and
-wait. Work on the session's branch; `main` (= the live site) is only updated in remake Phase 3.
+**THE REMAKE (done and launched, overrides `docs/MASTER_PROMPT.md`):** 1 feel + characters, 2 new art, UI and levels, 3 silly features (poop
+button, coins, pest bird, party games), music, launch. Log: top of `PROGRESS.md`. Work on the session's branch; pushing `main` updates the live
+site, so only do that when the user asks.
 
 **Fresh session? Read `memory.md` first** (full handoff: state, decisions, gotchas, what's next), then this file.
 Original spec (mostly superseded): `docs/MASTER_PROMPT.md`.
@@ -15,18 +15,20 @@ Progress log: `PROGRESS.md`. Reference art (mood only, gitignored): `reference/`
 ```
 index.html  css/style.css  fonts/ (Lilita One, Fredoka; OFL)
 js/config.js     ALL tuning constants (Dangle.config)
-js/core/         loop input(devices k1-k3, p0-p3; roster; menu actions) camera(whole stage or follow) characters storage(saves+unlocks) audio(synth)
+js/core/         loop input(devices k1-k3, p0-p3; roster; menu actions) camera(whole stage or follow) characters wardrobe(what coins buy) awards storage(saves+unlocks) audio(synth)
+                 audio-silly music(step sequencer, one track per world)
 js/physics/      world player grab surfaces hazards(death/respawn, finish, wind) toys(hook wheel crumble belt balloon cannon train)
-js/levels/       builder(s.box, s.peg, s.hook ...) levels(registry) worlds(the 8 worlds) world-levels-1/-2 themes(colours) playground loader
+                 silly(poop chilli taunt coin bird) party(rules of the 3 party games)
+js/levels/       builder(s.box, s.peg, s.hook ...) levels(registry) worlds(the 8 worlds) world-levels-1/-2 themes(colours) playground party-levels loader
 js/render/       kit(shapes, sprites) backdrop level-layer(ground tiles) draw-toys draw-level(finish, drop) draw-world(movers, crates, ropes)
-                 characters faces draw-player particles(Fx) splat
-js/ui/           type widgets scene(logo, chains, thumbnails) menus(manager) screens(title, main, lobby, worlds) screens-game(pause, results,
-                 settings, controls) hud; tuning+debug (dev)
+                 characters outfits(hats, glasses, faces, poops) faces draw-player draw-silly particles(Fx) splat
+js/ui/           type widgets scene(logo, chains, thumbnails) menus(manager) screens(title, main, lobby, worlds) screens-game(pause, results)
+                 screens-settings(+ controls) screens-party hud hud-party; tuning+debug (dev)
 js/dev/          stress scenarios + ?stress=1 page
 js/game.js       entry point: phases, wipes, results
 tools/check-all.js    runs ALL checks; must stay green (run before every commit)
 tools/solver.js       proves levels beatable alone; after changing a level or physics: `node tools/solver.js <id>`, then `--check`
-tools/                sim-test lint-levels level-smoke(1-4P) playground-test progress-test camera-test level-sheet(pictures) energy-probe serve.py
+tools/                sim-test silly-test lint-levels level-smoke(1-4P) playground-test progress-test camera-test level-sheet(pictures) energy-probe serve.py
 ```
 
 ## Conventions
@@ -47,6 +49,8 @@ tools/                sim-test lint-levels level-smoke(1-4P) playground-test pro
   deliberate exceptions are small and airborne: `AIR_STEER`, `AIR_REACTION`, `FLING_BOOST`.
 - Art is read-only: render code never writes physics state (cosmetic state lives in render-side WeakMaps).
 - Levels are data: `build(s)` -> spec (plain JSON) -> loader -> world. One screen = 10.67 x 6 REACH units, y down.
+- Silly things (`silly.js`) are not Matter bodies and do nothing unless used, so solved levels stay solved. The solver has to bring the coin along;
+  the bird only comes when the loader gets `{ bird: true }` (the game does, tools don't).
 - Toy state lives only in `toy.s` (the solver snapshots it). New toy = toys.js + draw-toys.js + lint rule + events for Fx/Audio.
 - Editing files with python on this machine: always `io.open(..., encoding='utf-8')` (default is cp1252).
 

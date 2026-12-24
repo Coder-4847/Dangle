@@ -58,6 +58,7 @@ window.Dangle = window.Dangle || {};
     const L = W.level;
     if (!L) return;
     const colorOf = (i) => { const p = W.players[i]; return p && p.look && p.look.body ? p.look.body : '#f2a03d'; };
+    const poopOf = (i) => { const p = W.players[i]; return (p && p.look.outfit && p.look.outfit.poop) || ''; };
     for (const e of L.events) {
       if (e.type === 'death') { burst(PUFF, e.x, e.y, 14, 260, 0.55, 9, colorOf(e.player)); burst(DUST, e.x, e.y, 6, 120, 0.6, 8, '#ffffff'); shake(5); }
       else if (e.type === 'fling') { spawn(RING, e.x, e.y, 0, 0, 0.35, 8, '#ffffff'); burst(SPARKLE, e.x, e.y, 6, 260, 0.45, 6, colorOf(e.player)); shake(2); }
@@ -72,6 +73,18 @@ window.Dangle = window.Dangle || {};
       else if (e.type === 'slip') burst(SPARKLE, e.x, e.y, 5, 150, 0.4, 6, '#ffffff');
       else if (e.type === 'load') burst(DUST, e.x, e.y, 6, 130, 0.4, 7, '#ffffff');
       else if (e.type === 'cannon') { for (let i = 0; i < 16; i++) { const a = e.a + (Math.random() - 0.5) * 0.9, v = 160 + Math.random() * 420; spawn(DUST, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v, 0.5 + Math.random() * 0.4, 12 + Math.random() * 10, '#ffffff'); } burst(SPARKLE, e.x, e.y, 8, 420, 0.35, 9, '#ffc93c'); shake(9); }
+      else if (e.type === 'poop') burst(PUFF, e.x, e.y, 5, 90, 0.5, 8, '#b7d65a');
+      else if (e.type === 'rocket') { for (let i = 0; i < 18; i++) { const a = e.a + (Math.random() - 0.5) * 0.8, v = 200 + Math.random() * 500; spawn(i % 3 ? DUST : PUFF, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v, 0.5 + Math.random() * 0.4, 12 + Math.random() * 9, i % 3 ? '#ffffff' : '#ffc93c'); } shake(9); }
+      else if (e.type === 'splat' || e.type === 'plop') burst(CHUNK, e.x, e.y - 6, e.type === 'splat' ? 9 : 3, 200, 0.5, 7, e.by < 0 ? '#e6e9f2' : Dangle.Outfits.poopSprite(poopOf(e.by), 3).dark, true);
+      else if (e.type === 'chili') burst(SPARKLE, e.x, e.y, 14, 260, 0.6, 7, '#ff5a2e');
+      else if (e.type === 'coin') { burst(SPARKLE, e.x, e.y, 18, 300, 0.8, 8, '#ffd84a'); spawn(RING, e.x, e.y, 0, 0, 0.45, 8, '#ffe26b'); }
+      else if (e.type === 'pickup') burst(SPARKLE, e.x, e.y, e.big ? 16 : 7, 230, 0.5, 6, '#ffd84a');
+      else if (e.type === 'coinhome') burst(SPARKLE, e.x, e.y, 6, 140, 0.5, 5, '#ffd84a');
+      else if (e.type === 'steal') burst(CHUNK, e.x, e.y, 6, 160, 0.9, 8, '#5d58a3');
+      else if (e.type === 'bonk') { burst(CHUNK, e.x, e.y, 14, 330, 1, 9, '#5d58a3'); spawn(RING, e.x, e.y, 0, 0, 0.3, 8, '#ffffff'); shake(3); }
+      else if (e.type === 'score') { burst(CONFETTI, e.x, e.y + 20, 46, 520, 1.8, 7, null, true); shake(5); }
+      else if (e.type === 'round') burst(CONFETTI, e.x, e.y, 40, 520, 1.8, 7, null, true);
+      else if (e.type === 'complete' && !L.spec.goal) { for (const k of [0.25, 0.5, 0.75]) burst(CONFETTI, L.spec.w * k, 330, 40, 640, 2.4, 7, null, true); }
       else if (e.type === 'complete') {
         const g = L.spec.goal;
         burst(CONFETTI, g.x + g.w / 2, g.y + g.h * 0.2, 70, 620, 2.2, 7, null, true);

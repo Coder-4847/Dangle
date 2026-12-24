@@ -4,7 +4,7 @@
 Goal: a polished, funny, brand-new-feeling game in the spirit of Heave Ho (its formula only: original name, art, characters, levels, audio).
 1. **Feel and characters** (done, below). 2. (done, below) **New look, new UI everywhere, ~40 handmade levels in 8 worlds** (each with its own toy: wheels,
 hooks, crumbling blocks, cannons, conveyors, ice, balloons, trains), 1-4 players, old 150 levels + their bots deleted, saves reset.
-3. **Silliness and launch**: poop button (boost, splat, slippery, chili rocket), golden coin + unlockable cosmetics, coin-stealing bird,
+3. (done, below) **Silliness and launch**: poop button (boost, splat, slippery, chili rocket), golden coin + unlockable cosmetics, coin-stealing bird,
 minigames (Coin Scramble, Basketball, Last One Hanging), taunt, awards, music, full QA, push to main, check the live site, send the link.
 
 ### Remake Phase 1: feel and characters (done)
@@ -33,6 +33,21 @@ minigames (Coin Scramble, Basketball, Last One Hanging), taunt, awards, music, f
 - **Speed**: backdrop layers cropped to what's visible; if the frame rate stays under ~38 fps the backdrop freezes into one picture (`slow` in game.js).
 - Checked in headless Chromium from file://: every screen, all levels, 3 devices at once (fake pad), odd window shapes, no console errors.
 - Needs human hands: difficulty curve for people, feel with 3-4 real players, real gamepads, other browsers, sound balance.
+
+### Remake Phase 3: silliness, rewards, launch (done)
+- **Poop** (`physics/silly.js`): Space / ; / slash / pad A or X. Small hop (185 px/s), 1.1 s cooldown, sticks to whatever it hits, floors get slippery and
+  grips on it let go after 0.45 s, lands on friends' heads. **Chilli** (some levels, Coin Scramble): the next one is a rocket (1050 px/s where you aim).
+- **Taunt**: F / H / M / pad Y. Scares the bird. (Not Shift: five presses open Windows' Sticky Keys.)
+- **Gold coin** in all 40 levels: touch it, it follows, a fall sends it home, kept when it reaches the finish. The solver now has to fetch every coin alone.
+  40 coins unlock 32 things in 4 slots (`core/wardrobe.js`), chosen per character in the lobby (up / down, left / right); locked ones can be tried on.
+- **Bird**: shows up after 14 s of play, takes the coin, flies laps, poops. Touch it or hit it with poop to get the coin back; gone after 11 s.
+- **Party games** (`physics/party.js`, `party-levels.js`): Coin Scramble 60 s, Basketball first to 5 (rims are knobs: dunk), Last One Hanging first to 3
+  rounds. Alone you play for a personal best. Basketball was tuned with random throws: 1.3% -> 2.9% go in from the platform.
+- **Awards** on results, **slow motion** for a flying finish / a basket / a decided round, **music** (own tune per world, menu, party) with its own slider,
+  sounds for all of it, limiter on the master output.
+- Bugs found on the way: floor of Last One Hanging crumbled during the countdown, resuming with Space pooped, coins missing for the first second.
+- Tests: `silly-test.js` (new), coin / unlock / award checks in progress-test, coin and chilli rules in the linter.
+- Needs human hands: sound and music by ear, party game balance with real people, real gamepads, other browsers.
 
 Short entries only: what was built, what was tuned, known issues, constants changed.
 
