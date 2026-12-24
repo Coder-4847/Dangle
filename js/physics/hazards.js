@@ -107,7 +107,8 @@ window.Dangle = window.Dangle || {};
         }
         continue;
       }
-      if (Math.abs(p.input.aimX) + Math.abs(p.input.aimY) > 0.2 || p.input.grab[0] || p.input.grab[1]) anyInput = p.moved = true;
+      // (A mouse always points somewhere: that alone doesn't start the clock.)
+      if ((!p.input.point && Math.abs(p.input.aimX) + Math.abs(p.input.aimY) > 0.2) || p.input.grab[0] || p.input.grab[1]) anyInput = p.moved = true;
       const hx = p.head.position.x;
       const hy = p.head.position.y;
       const hr = c.HEAD_RADIUS * 0.85;

@@ -44,7 +44,7 @@ window.Dangle = window.Dangle || {};
       U().round(ctx, -w / 2 - 28, y, w + 56, 56, 28, 'rgba(42,41,80,0.88)');
       let x = -w / 2;
       for (const p of parts) {
-        if (p[0] === '@') U().key(ctx, x, y + 8, sub(p), !!K && (p === '@l' ? Dangle.Input.isDown(K.grabL) : p === '@r' ? Dangle.Input.isDown(K.grabR) : p === '@p' ? Dangle.Input.isDown(K.poop) : p === '@t' ? Dangle.Input.isDown(K.taunt) : ['up', 'down', 'left', 'right'].some((q) => Dangle.Input.isDown(K[q]))), sz);
+        if (p[0] === '@') U().key(ctx, x, y + 8, sub(p), dev === 'm' ? !!Dangle.Input.pointer.buttons[p === '@l' ? 0 : p === '@r' ? 1 : 2] : !!K && (p === '@l' ? Dangle.Input.isDown(K.grabL) : p === '@r' ? Dangle.Input.isDown(K.grabR) : p === '@p' ? Dangle.Input.isDown(K.poop) : p === '@t' ? Dangle.Input.isDown(K.taunt) : ['up', 'down', 'left', 'right'].some((q) => Dangle.Input.isDown(K[q]))), sz);
         else T.plain(ctx, p, x, y + 38, fs, '#ffffff');
         x += w1(p) + 12;
       }
@@ -135,8 +135,17 @@ window.Dangle = window.Dangle || {};
       holdRing(ctx, viewW / 2, viewH * 0.42, s, opts.restartHold || 0);
     }
   }
+  // The mouse player's pointer: each half fills in its glove's colour while that hand is holding on.
+  function pointer(ctx, x, y, s, look, buttons) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineCap = 'round';
+    for (const [c, w] of [['#2a2950', 10], ['#ffffff', 5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.stroke(); }
+    [Math.PI / 2, -Math.PI / 2].forEach((a, i) => { if (!buttons[i]) return; ctx.strokeStyle = Dangle.Characters.GLOVES[i].fill; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, 14, a + 0.25, a + Math.PI - 0.25); ctx.stroke(); });
+    ctx.fillStyle = '#2a2950'; ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, 7); ctx.fill(); ctx.fillStyle = look.body; ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+
   // Is this click on the pause button?
   function onPause(x, y, viewW, viewH) { const s = Math.min(viewW / 1280, viewH / 720); return Math.hypot(x - (viewW - 44 * s), y - 40 * s) < 34 * s; }
 
-  Dangle.Hud = { draw, onPause, fmtTime };
+  Dangle.Hud = { draw, pointer, onPause, fmtTime };
 })();

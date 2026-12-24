@@ -61,7 +61,6 @@
     cfg.TOGGLE_GRAB = s.toggleGrab;
     cfg.ASSIST = s.assist;
     cfg.SCREEN_SHAKE = !s.reduceShake;
-    Dangle.Input.state.mouseEnabled = s.mouseAim;
     Dangle.Input.resetToggles();
     if (Dangle.Audio) Dangle.Audio.setVolume(s.volume);
     if (Dangle.Music) Dangle.Music.setVolume(s.music);
@@ -258,11 +257,20 @@
       drawWorld(alpha, dt);
       if (!session) Dangle.Hud.draw(ctx, W, viewW, viewH, { dt, restartHold: restartHold / RESTART_HOLD, playing: state.phase === 'play' });
     }
+    pointer();
     Dangle.Menu.draw(ctx, viewW, viewH, dpr);
     renderMs += (performance.now() - t0 - renderMs) * 0.05;
     if (W && debugOn) Dangle.Debug.draw(ctx, W, 10, 70, [`render ${renderMs.toFixed(2)} ms   tiles ${layer.tiles.size} (${(layer.bytes / 1e6).toFixed(0)} MB)   particles ${Dangle.Fx.count()}${slow ? '   SLOW: still backdrop' : ''}`]);
     if (session) Dangle.StressUI.drawWatch(ctx, session, 10, viewH - 80);
     if (wipe) iris(Math.min(1, wipe.t / WIPE));
+  }
+
+  // Whoever plays with the mouse gets a ring in their own colour instead of the arrow.
+  let hidden = false;
+  function pointer() {
+    const i = W && !session && state.phase === 'play' ? Dangle.Input.pointing(W.players.length) : -1, m = Dangle.Input.pointer;
+    if ((i >= 0) !== hidden) { hidden = i >= 0; canvas.style.cursor = hidden ? 'none' : ''; }
+    if (i >= 0) Dangle.Hud.pointer(ctx, m.x, m.y, Math.min(viewW / 1280, viewH / 720), W.players[i].look, m.buttons);
   }
 
   function iris(k) {
@@ -285,7 +293,7 @@
 
   resize();
   Dangle.Input.init(canvas);
-  Dangle.Input.setHeadScreen((p, out) => Dangle.Camera.worldToScreen(p.head.position.x, p.head.position.y, viewW, viewH, out));
+  Dangle.Input.setHeadScreen((p, out) => { Dangle.Camera.worldToScreen(p.head.position.x, p.head.position.y, viewW, viewH, out); out.s = Dangle.Camera.cam.scale; });
   if (dev) {
     Dangle.Tuning.init({
       onChange: () => { if (W) Dangle.World.applyConfig(W); },

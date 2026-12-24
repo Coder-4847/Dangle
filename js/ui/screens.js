@@ -61,11 +61,14 @@ window.Dangle = window.Dangle || {};
     }
     s.hop = 0.6; sfx('uiMove');
   }
-  const NAME = { k1: 'Keyboard', k2: 'Keyboard', k3: 'Keyboard' };
+  const NAME = { k1: 'Keyboard', k2: 'Keyboard', k3: 'Keyboard', m: 'Mouse' };
   const freeChar = (from, dir) => { const n = Dangle.Characters.list.length; let c = (from % n + n) % n; for (let i = 0; i < n && slots.some((s) => s.char === c); i++) c = (c + dir + n) % n; return c; };
-  function join(dev) {
+  // auto: nobody asked for this slot, it's just the mouse that clicked its way here. The first real device takes it over,
+  // so clicking 'Play' and then picking up the keyboard doesn't leave a stranger standing at the start.
+  function join(dev, auto) {
+    if (slots.length === 1 && slots[0].auto && dev !== 'm') { slots[0].dev = dev; slots[0].auto = false; slots[0].hop = 1; sfx('uiConfirm'); return; }
     if (slots.length >= 4 || slots.some((s) => s.dev === dev)) return;
-    slots.push({ dev, char: freeChar(St().getSettings().chars[slots.length], 1), hop: 1, row: 0, rude: 0, plop: 0 }); dressed(slots[slots.length - 1]); sfx('uiConfirm');
+    slots.push({ dev, char: freeChar(St().getSettings().chars[slots.length], 1), hop: 1, row: 0, rude: 0, plop: 0, auto: !!auto && dev === 'm' }); dressed(slots[slots.length - 1]); sfx('uiConfirm');
   }
   function start() {
     if (!slots.length) return;
@@ -75,7 +78,7 @@ window.Dangle = window.Dangle || {};
   const SX = (i) => 78 + i * 288, SW = 260, goBtn = { x: 490, y: 604, w: 300, h: 76, label: "Let's go!", color: C.coral, size: 40, f: 0 };
   M.register('lobby', {
     quiet: true, theme: () => 'fair',
-    enter() { arrive = 0; slots = []; const r = S().state.roster; if (r) r.forEach(join); else join(Dangle.Input.state.last); },
+    enter() { arrive = 0; slots = []; const r = S().state.roster; if (r) r.forEach((d) => join(d, r.length === 1)); else join(Dangle.Input.state.last, true); },
     update(dt, a) {
       arrive += dt;
       for (const s of slots) { s.hop = Math.max(0, s.hop - dt * 2.6); s.rude = Math.max(0, s.rude - dt); s.plop = Math.max(0, s.plop - dt); }
@@ -83,7 +86,7 @@ window.Dangle = window.Dangle || {};
       for (const { dev, act } of Dangle.Input.deviceEvents) {
         if (dev === 'key') { if (act === 'start') return start(); sfx('uiBack'); M.back(); return; }
         const s = slots.find((q) => q.dev === dev);
-        if (!s) { if (act === 'b' && !slots.length) { M.back(); return; } if (act !== 'b') join(dev); continue; }
+        if (!s) { if (act === 'b' && !slots.length) { M.back(); return; } if (act !== 'b' && dev !== 'm') join(dev); continue; }
         if (act === 'left' || act === 'right') change(s, act === 'left' ? -1 : 1);
         else if (act === 'up' || act === 'down') { s.row = (s.row + (act === 'up' ? -1 : 1) + ROWS) % ROWS; sfx('uiMove'); }
         else if (act === 'poop') { s.hop = 1; s.plop = 2.5; if (Dangle.Audio) Dangle.Audio.fart(); }
@@ -98,6 +101,7 @@ window.Dangle = window.Dangle || {};
       if (M.hit([goBtn], x, y) === 0) return start();
       const i = slots.findIndex((s, k) => x > SX(k) && x < SX(k) + SW && y > 200 && y < 560);
       if (i >= 0) { const s = slots[i]; if (y > 392 && y < 436) { s.row = (s.row + 1) % ROWS; sfx('uiMove'); } else change(s, x < SX(i) + SW / 2 ? -1 : 1); }
+      else if (slots.length < 4 && x > SX(slots.length) && x < SX(slots.length) + SW && y > 172 && y < 564) join('m');
       else if (x < 120 && y < 110) { sfx('uiBack'); M.back(); }
     },
     draw(ctx, t, u) {
@@ -113,9 +117,10 @@ window.Dangle = window.Dangle || {};
           let ky = y + 112; const bob = Math.sin(t * 4) * 3;
           for (const k of free) { const l = Dangle.Input.labels(k), sz = 38, w1 = Math.max(sz, T().measure(l[1], sz * 0.5, true) + sz * 0.56); U.key(ctx, cx - w1 - 24, ky + bob, l[1], false, sz); T().plain(ctx, 'or', cx, ky + 27 + bob, 20, '#ffffff', 'center'); U.key(ctx, cx + 24, ky + bob, l[2], false, sz); ky += 62; }
           T().plain(ctx, free.length ? 'or any gamepad' : 'Press a button', cx, ky + 24, 22, '#ffffff', 'center'); if (!free.length) T().plain(ctx, 'on a gamepad', cx, ky + 52, 22, '#ffffff', 'center');
+          if (!slots.some((q) => q.dev === 'm')) T().plain(ctx, 'or click here for the mouse', cx, y + 366, 19, '#ffffff', 'center');
           continue;
         }
-        const ch = Dangle.Characters.get(s.char), l = Dangle.Input.labels(s.dev), hop = Math.sin(s.hop * Math.PI) * 46;
+        const ch = Dangle.Characters.get(s.char), l = s.dev === 'm' ? ['Mouse', 'Left', 'Right'] : Dangle.Input.labels(s.dev), hop = Math.sin(s.hop * Math.PI) * 46;
         U.panel(ctx, x, y, SW, 392, ch.body, { radius: 30 });
         U.round(ctx, x + 14, y + 14, SW - 28, 214, 20, 'rgba(255,255,255,0.32)');
         ctx.fillStyle = 'rgba(42,41,80,0.18)'; ctx.beginPath(); ctx.ellipse(cx, y + 206, 54 - hop * 0.4, 10, 0, 0, 7); ctx.fill();

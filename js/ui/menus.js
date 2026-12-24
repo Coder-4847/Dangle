@@ -54,7 +54,7 @@ Dangle.Menu = (function () {
     M.themeT = 1;
   }
   function open(name, params, over) { openPath([[name, params]], over); }
-  function close() { leave(); Dangle.Input.holdSilly(); M.cur = null; M.curName = ''; M.trans = null; M.over = false; history.length = 0; }
+  function close() { leave(); if (M.cur) Dangle.Input.holdSilly(); M.cur = null; M.curName = ''; M.trans = null; M.over = false; history.length = 0; }
 
   const toVirtual = (p) => ({ x: (p.x - M.fit.ox) / M.fit.s, y: (p.y - M.fit.oy) / M.fit.s });
 

@@ -140,13 +140,6 @@ window.Dangle = window.Dangle || {};
       root.appendChild(wrap);
       inputs[key] = cb;
     }
-    const mw = el('label', 'tp-check');
-    const mcb = document.createElement('input');
-    mcb.type = 'checkbox';
-    mcb.addEventListener('change', () => { Dangle.Input.state.mouseEnabled = mcb.checked; mcb.blur(); });
-    mw.appendChild(mcb); mw.appendChild(document.createTextNode(' Mouse aim (P1: click = grab)'));
-    root.appendChild(mw);
-
     const row2 = el('div', 'tp-row');
     row2.appendChild(button('Copy config', () => {
       const lines = SLIDERS.map(([k, , , , s]) => `  ${k}: ${fmt(c[k], s)},`)

@@ -192,7 +192,8 @@ window.Dangle = window.Dangle || {};
         const rx = side * c.ARM_RELAX_X;
         const ry = c.ARM_RELAX_Y;
         // Two free hands fan apart; a single one goes exactly where you point.
-        const ang = baseAng + (p.grab[1 - i].pin ? 0 : side * c.ARM_SPREAD);
+        // (With the mouse both go to the pointer, side by side.)
+        const ang = baseAng + (p.grab[1 - i].pin ? 0 : side * (p.input.point ? Math.min(c.ARM_SPREAD, c.HAND_RADIUS * 0.8 / Math.max(1, len)) : c.ARM_SPREAD));
         const ex = H.position.x + rx + (Math.cos(ang) * len - rx) * blend - hand.position.x;
         const ey = H.position.y + ry + (Math.sin(ang) * len - ry) * blend - hand.position.y;
         const k = w * w * s;

@@ -16,13 +16,12 @@ window.Dangle = window.Dangle || {};
   M.register('settings', {
     theme: () => 'ice',
     enter(p) {
-      sel = M.state.over ? Math.min(sel, 7) : sel;
+      sel = M.state.over ? Math.min(sel, 6) : sel;
       rows = [
         { label: 'Sounds', slider: 'volume' }, { label: 'Music', slider: 'music' },
         Object.assign({ label: 'Tap to grab', note: 'Tap once to hold on, tap again to let go' }, flip('toggleGrab')),
         Object.assign({ label: 'Helping hand', note: 'Easier grabs, and you come back next to a friend' }, flip('assist')),
         Object.assign({ label: 'Screen shake' }, flip('reduceShake', true)),
-        Object.assign({ label: 'Mouse aiming', note: 'Player 1 reaches for the pointer and grabs with the buttons' }, flip('mouseAim')),
         { label: 'Full screen', on: full, set() { const q = full() ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (q && q.catch) q.catch(() => {}); } },
         { label: 'Controls', go: () => M.go('controls') },
       ];
@@ -74,21 +73,23 @@ window.Dangle = window.Dangle || {};
     draw(ctx, t) {
       U.roundButton(ctx, 62, 62, 28, C.cream); U.arrow(ctx, 60, 61, 13, 'left', C.ink);
       T().text(ctx, 'Controls', 640, 100, 76, { align: 'center' });
-      U.panel(ctx, 60, 146, 1160, 440, C.cream, { radius: 34 });
+      U.panel(ctx, 60, 146, 1160, 456, C.cream, { radius: 34 });
       const col = [300, 440, 520, 670];
       ['Reach / swing', 'Left hand', 'Right hand', 'Poop', 'Be rude'].forEach((s, i) => T().plain(ctx, s, [col[1] - 60, col[2] + 20, col[3] + 40, 890, 1080][i], 196, 24, C.soft, 'center'));
-      ['k1', 'k2', 'k3', 'p0'].forEach((d, i) => {
-        const y = 224 + i * 88, l = Dangle.Input.labels(d), pad = d === 'p0', K = Dangle.Input.KEYS[d], down = (c) => !!K && Dangle.Input.isDown(c);
-        if (i) { ctx.fillStyle = 'rgba(42,41,80,0.1)'; ctx.fillRect(90, y - 14, 1100, 3); }
+      ['m', 'k1', 'k2', 'k3', 'p0'].forEach((d, i) => {
+        const y = 217 + i * 77, l = Dangle.Input.labels(d), pad = d === 'p0', K = Dangle.Input.KEYS[d], down = (c) => !!K && Dangle.Input.isDown(c);
+        if (i) { ctx.fillStyle = 'rgba(42,41,80,0.1)'; ctx.fillRect(90, y - 9.5, 1100, 2.5); }
+        const click = Dangle.Input.pointer.buttons;
         const cap = (x, s, on) => U.key(ctx, x - Math.max(44, T().measure(s, 22, true) + 24.6) / 2, y + 10, s, on, 44);
-        cap(890, pad ? 'A' : l[3], !!K && down(K.poop)); cap(1080, l[4], !!K && down(K.taunt));
-        T().plain(ctx, pad ? 'Gamepad' : 'Keys ' + (i + 1), 96, y + 42, 28, C.ink, 'left', null, true);
+        cap(890, pad ? 'A' : K ? l[3] : 'Wheel click', !!K && down(K.poop)); cap(1080, K || pad ? l[4] : 'Scroll', !!K && down(K.taunt));
+        T().plain(ctx, pad ? 'Gamepad' : K ? 'Keys ' + i : 'Mouse', 96, y + 42, 28, C.ink, 'left', null, true);
+        if (!K && !pad) { T().plain(ctx, 'Point', col[1] - 60, y + 42, 26, C.ink, 'center', null, true); cap(col[2] + 20, 'Left click', click[0]); cap(col[3] + 40, 'Right click', click[1]); return; }
         if (pad) { T().plain(ctx, 'Left stick', col[1] - 60, y + 42, 26, C.ink, 'center', null, true); U.key(ctx, col[2] - 12, y + 10, 'LB', false, 44); U.key(ctx, col[3] + 10, y + 10, 'RB', false, 44); return; }
         const arrows = d === 'k3', L = arrows ? ['', '', '', ''] : l[0].split(' '), order = [['up', 1, 0, L[0]], ['left', 0, 1, L[1]], ['down', 1, 1, L[2]], ['right', 2, 1, L[3]]];
         for (const [a, gx, gy, s] of order) { const kx = col[1] - 112 + gx * 36, ky = y - 5 + gy * 36; U.key(ctx, kx, ky, s, down(K[a]), 33); if (arrows) U.arrow(ctx, kx + 16.5, ky + 16.5, 7, a); }
         U.key(ctx, col[2] - 2, y + 10, l[1], down(K.grabL), 44); U.key(ctx, col[3] + 18, y + 10, l[2], down(K.grabR), 44);
       });
-      T().plain(ctx, 'On your own? Use any of these. Hold R to start over, Esc to pause.', 640, 640, 26, '#ffffff', 'center', C.ink);
+      T().plain(ctx, 'On your own? Use any of these. Hold R to start over, Esc to pause.', 640, 656, 26, '#ffffff', 'center', C.ink);
     },
   });
 })();

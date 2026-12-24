@@ -1,7 +1,7 @@
 # Dangle
 
 2D physics co-op platformer (browser, Canvas 2D, Matter.js). A blobby head with two stretchy arms: grab, swing, heave, fling. Inspired by the *formula* of Heave Ho; **no reuse** of its name, art, audio or characters.
-1-4 players on one screen (3 keyboard sets + 4 pads), 40 handmade levels in 8 worlds, every level soloable. Fully offline static site, no build step.
+1-4 players on one screen (3 keyboard sets + mouse + 4 pads), 40 handmade levels in 8 worlds, every level soloable. Fully offline static site, no build step.
 
 **THE REMAKE (done and launched, overrides `docs/MASTER_PROMPT.md`):** 1 feel + characters, 2 new art, UI and levels, 3 silly features (poop
 button, coins, pest bird, party games), music, launch. Log: top of `PROGRESS.md`. Work on the session's branch; pushing `main` updates the live
@@ -15,7 +15,7 @@ Progress log: `PROGRESS.md`. Reference art (mood only, gitignored): `reference/`
 ```
 index.html  css/style.css  fonts/ (Lilita One, Fredoka; OFL)
 js/config.js     ALL tuning constants (Dangle.config)
-js/core/         loop input(devices k1-k3, p0-p3; roster; menu actions) camera(whole stage or follow) characters wardrobe(what coins buy) awards storage(saves+unlocks) audio(synth)
+js/core/         loop input(devices k1-k3, m, p0-p3; roster; menu actions) camera(whole stage or follow) characters wardrobe(what coins buy) awards storage(saves+unlocks) audio(synth)
                  audio-silly music(step sequencer, one track per world)
 js/physics/      world player grab surfaces hazards(death/respawn, finish, wind) toys(hook wheel crumble belt balloon cannon train)
                  silly(poop chilli taunt coin bird) party(rules of the 3 party games)

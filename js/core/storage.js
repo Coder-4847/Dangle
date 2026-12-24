@@ -9,7 +9,7 @@ window.Dangle = window.Dangle || {};
   const OPEN_NEXT = 3;                           // levels to finish before the next world opens
   const AHEAD = 2;                               // levels open beyond the ones you've finished, so nobody gets stuck
 
-  const DEFAULT_SETTINGS = { volume: 0.8, music: 0.5, toggleGrab: false, assist: false, reduceShake: false, mouseAim: false, chars: [0, 1, 2, 3], outfits: {} };
+  const DEFAULT_SETTINGS = { volume: 0.8, music: 0.5, toggleGrab: false, assist: false, reduceShake: false, chars: [0, 1, 2, 3], outfits: {} };
 
   let persistent = true;              // false when localStorage is unavailable
   const memory = {};                  // fallback store
@@ -34,7 +34,7 @@ window.Dangle = window.Dangle || {};
     const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
     s.volume = num(raw.volume, 0, 1, s.volume); s.music = num(raw.music, 0, 1, s.music);
     if (raw.outfits && typeof raw.outfits === 'object') for (const ch of Dangle.Characters.list) if (raw.outfits[ch.id]) s.outfits[ch.id] = Dangle.Wardrobe.clean(raw.outfits[ch.id]);
-    for (const k of ['toggleGrab', 'assist', 'reduceShake', 'mouseAim']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
+    for (const k of ['toggleGrab', 'assist', 'reduceShake']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
     if (Array.isArray(raw.chars)) s.chars = s.chars.map((d, i) => num(raw.chars[i], 0, 99, d) | 0);
     return s;
   }

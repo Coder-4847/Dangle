@@ -49,6 +49,12 @@ minigames (Coin Scramble, Basketball, Last One Hanging), taunt, awards, music, f
 - Tests: `silly-test.js` (new), coin / unlock / award checks in progress-test, coin and chilli rules in the linter.
 - Needs human hands: sound and music by ear, party game balance with real people, real gamepads, other browsers.
 
+### After launch: mouse controls
+- The mouse is a device like any other (`m`): the hand goes exactly to the pointer (up to arm's length), buttons = hands, wheel click = poop, scroll = taunt.
+  Alone it takes over after 30 px of travel and hands back at the first direction key or stick push. In the lobby: click the empty card.
+- Replaces the hidden "Mouse aiming" setting, which couldn't hold both buttons (pointer events skip a second button) and missed the pointer.
+- Pointing alone doesn't start the clock. Two free hands sit side by side at the pointer instead of fanning out (`input.point` in player.js).
+
 Short entries only: what was built, what was tuned, known issues, constants changed.
 
 ## Phase 0 — Project setup (done)

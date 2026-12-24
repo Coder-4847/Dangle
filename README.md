@@ -32,14 +32,16 @@ plays fine, it just can't remember your progress between visits, and Settings te
 | Keys 1 | `W A S D` | `Q` | `E` | `Space` | `F` |
 | Keys 2 | `I J K L` | `U` | `O` | `;` | `H` |
 | Keys 3 | arrow keys | `,` | `.` | `/` | `M` |
+| Mouse | the hands follow the pointer | left button | right button | wheel click | scroll |
 | Gamepad (up to 4) | left stick | left bumper / trigger | right bumper / trigger | A or X | Y |
 
-Hold a grab button to hold on; the stick always means "go this way". On your own, any of these works. With friends, each
-person presses a grab button in the lobby to join on their own controls. Cheap keyboards can't register many keys at
+Hold a grab button to hold on; the stick always means "go this way". On your own, any of these works: move the
+mouse and the hands follow it, press a direction key and the keys take over (`Q` `E` `Space` `F` work along with the mouse). With friends, each
+person presses a grab button in the lobby (or clicks the empty card, for the mouse) to join on their own controls. Cheap keyboards can't register many keys at
 once, so for three or more people gamepads are more comfortable.
 
 `Esc` (or Start) pauses; hold `R` to start the level over. Settings has tap-to-grab, a helping hand (easier grabs),
-screen shake, mouse aiming, full screen, and separate volumes for sounds and music.
+screen shake, full screen, and separate volumes for sounds and music.
 
 ## Silly things
 
