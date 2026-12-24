@@ -5,13 +5,13 @@ window.Dangle = window.Dangle || {};
 
 (function () {
   const MAX = 600;
-  const DUST = 0, SPARKLE = 1, CONFETTI = 2, RING = 3, PUFF = 4, TRAIL = 5;
+  const DUST = 0, SPARKLE = 1, CONFETTI = 2, RING = 3, PUFF = 4, TRAIL = 5, CHUNK = 6;
   const pool = [];
   for (let i = 0; i < MAX; i++) pool.push({ on: false, type: 0, x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 1, size: 1, rot: 0, vr: 0, color: '#fff' });
   let next = 0;
   let shakeAmt = 0;
   let shakeT = 0;
-  const CONF_COLORS = ['#f26b8a', '#f4d35e', '#4a8fe0', '#6fbf5a', '#f2a03d', '#ae8ddb'];
+  const CONF_COLORS = ['#ff5d8f', '#ffc93c', '#3d8bff', '#19b99a', '#ff6f61', '#a97bff'];
 
   function spawn(type, x, y, vx, vy, life, size, color) {
     const p = pool[next];
@@ -40,7 +40,7 @@ window.Dangle = window.Dangle || {};
     const n = Math.min(10, Math.round(impact / 140));
     for (let i = 0; i < n; i++) {
       const side = i % 2 ? 1 : -1;
-      spawn(DUST, x + side * 10, y - 4, side * (60 + Math.random() * 90), -20 - Math.random() * 50, 0.5 + Math.random() * 0.3, 6 + Math.random() * 5, 'rgba(150,130,110,1)');
+      spawn(DUST, x + side * 10, y - 4, side * (60 + Math.random() * 90), -20 - Math.random() * 50, 0.5 + Math.random() * 0.3, 6 + Math.random() * 5, '#ffffff');
     }
     if (impact > 1100) shake(Math.min(9, (impact - 1100) / 90));
   }
@@ -59,12 +59,19 @@ window.Dangle = window.Dangle || {};
     if (!L) return;
     const colorOf = (i) => { const p = W.players[i]; return p && p.look && p.look.body ? p.look.body : '#f2a03d'; };
     for (const e of L.events) {
-      if (e.type === 'death') { burst(PUFF, e.x, e.y, 14, 260, 0.55, 9, colorOf(e.player)); burst(DUST, e.x, e.y, 6, 120, 0.6, 8, 'rgba(120,110,100,1)'); shake(5); }
+      if (e.type === 'death') { burst(PUFF, e.x, e.y, 14, 260, 0.55, 9, colorOf(e.player)); burst(DUST, e.x, e.y, 6, 120, 0.6, 8, '#ffffff'); shake(5); }
       else if (e.type === 'fling') { spawn(RING, e.x, e.y, 0, 0, 0.35, 8, '#ffffff'); burst(SPARKLE, e.x, e.y, 6, 260, 0.45, 6, colorOf(e.player)); shake(2); }
       else if (e.type === 'grab') burst(DUST, e.x, e.y, 3, 90, 0.3, 4, '#ffffff');
       else if (e.type === 'revive') { spawn(RING, e.x, e.y, 0, 0, 0.45, 8, colorOf(e.player)); burst(SPARKLE, e.x, e.y, 8, 160, 0.5, 5, '#ffffff'); }
       else if (e.type === 'checkpoint') { burst(SPARKLE, e.x + 20, e.y - 70, 16, 220, 0.8, 6, Dangle.Themes.get(W.themeId).accent); spawn(RING, e.x, e.y - 60, 0, 0, 0.5, 10, '#ffffff'); }
-      else if (e.type === 'bounce') { burst(DUST, e.x, e.y - 2, 5, 110, 0.4, 6, 'rgba(255,255,255,1)', true); }
+      else if (e.type === 'bounce') { burst(DUST, e.x, e.y - 2, 5, 110, 0.4, 6, '#ffffff', true); }
+      else if (e.type === 'crack') burst(CHUNK, e.x, e.y + 14, 4, 90, 0.6, 6, '#c9794a');
+      else if (e.type === 'crumble') { for (let i = 0, n = Math.round(6 + e.w / 14); i < n; i++) spawn(CHUNK, e.x + (Math.random() - 0.5) * e.w, e.y + (Math.random() - 0.5) * e.h, (Math.random() - 0.5) * 160, -60 - Math.random() * 120, 0.9 + Math.random() * 0.4, 9 + Math.random() * 11, i % 2 ? '#f0b878' : '#a4603a'); shake(1.5); }
+      else if (e.type === 'pop') { burst(CHUNK, e.x, e.y, 12, 420, 0.7, 10, '#ff5d8f'); spawn(RING, e.x, e.y, 0, 0, 0.3, 8, '#ffffff'); }
+      else if (e.type === 'inflate') spawn(RING, e.x, e.y, 0, 0, 0.35, 8, '#ff5d8f');
+      else if (e.type === 'slip') burst(SPARKLE, e.x, e.y, 5, 150, 0.4, 6, '#ffffff');
+      else if (e.type === 'load') burst(DUST, e.x, e.y, 6, 130, 0.4, 7, '#ffffff');
+      else if (e.type === 'cannon') { for (let i = 0; i < 16; i++) { const a = e.a + (Math.random() - 0.5) * 0.9, v = 160 + Math.random() * 420; spawn(DUST, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v, 0.5 + Math.random() * 0.4, 12 + Math.random() * 10, '#ffffff'); } burst(SPARKLE, e.x, e.y, 8, 420, 0.35, 9, '#ffc93c'); shake(9); }
       else if (e.type === 'complete') {
         const g = L.spec.goal;
         burst(CONFETTI, g.x + g.w / 2, g.y + g.h * 0.2, 70, 620, 2.2, 7, null, true);
@@ -81,6 +88,7 @@ window.Dangle = window.Dangle || {};
       if (p.t >= p.life) { p.on = false; continue; }
       let drag = 3, grav = 0;
       if (p.type === CONFETTI) { drag = 2.2; grav = 700; }
+      else if (p.type === CHUNK) { drag = 0.6; grav = 1100; }
       else if (p.type === DUST) { drag = 4; grav = -60; }
       else if (p.type === PUFF) { drag = 5; grav = 120; }
       else if (p.type === SPARKLE) { drag = 3.5; grav = 90; }
@@ -123,6 +131,7 @@ window.Dangle = window.Dangle || {};
       else if (p.type === TRAIL) { ctx.globalAlpha = 0.45 * (1 - u); ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - u * 0.8), 0, Math.PI * 2); ctx.fill(); }
       else if (p.type === PUFF) { ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - u * 0.6), 0, Math.PI * 2); ctx.fill(); }
       else if (p.type === SPARKLE) star(ctx, p.x, p.y, p.size * (1 - u * 0.5), p.rot);
+      else if (p.type === CHUNK) { ctx.globalAlpha = Math.min(1, (1 - u) * 3); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7); ctx.restore(); }
       else if (p.type === CONFETTI) {
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
         ctx.fillRect(-p.size / 2, -p.size * 0.3 * Math.abs(Math.cos(p.rot * 1.7)) - 1, p.size, p.size * 0.6 * Math.abs(Math.cos(p.rot * 1.7)) + 2);

@@ -148,6 +148,16 @@ Dangle.Audio = (function () {
   function uiConfirm() { tone(880, { type: 'triangle', gain: 0.12, attack: 0.001, decay: 0.06, glideTo: 1040 }); }
   function uiBack() { tone(540, { type: 'triangle', gain: 0.1, attack: 0.001, decay: 0.07, glideTo: 400 }); }
 
+  // ---- toys ----
+  function crack() { for (let i = 0; i < 3; i++) burst({ gain: 0.13, attack: 0.001, decay: 0.04, delay: i * 0.05, filter: { type: 'bandpass', freq: 1500 - i * 300, q: 2 } }); }
+  function crumble() { burst({ gain: 0.3, attack: 0.002, decay: 0.35, filter: { type: 'lowpass', freq: 900, glideTo: 120, q: 1 } }); }
+  function pop() { burst({ gain: 0.4, attack: 0.001, decay: 0.05, filter: { type: 'highpass', freq: 900 } }); tone(700, { type: 'square', gain: 0.08, attack: 0.001, decay: 0.05, glideTo: 180 }); }
+  function inflate() { tone(260, { type: 'sine', gain: 0.1, attack: 0.05, decay: 0.2, glideTo: 520 }); }
+  function slip() { tone(1500, { type: 'sine', gain: 0.09, attack: 0.004, decay: 0.14, glideTo: 600 }); }
+  function load() { tone(190, { type: 'square', gain: 0.1, attack: 0.002, decay: 0.07 }); tone(140, { type: 'square', gain: 0.1, attack: 0.002, decay: 0.09, delay: 0.09 }); }
+  function cannon() { burst({ gain: 0.6, attack: 0.001, decay: 0.45, filter: { type: 'lowpass', freq: 1300, glideTo: 70, q: 1 } }); tone(110, { type: 'sine', gain: 0.45, attack: 0.001, decay: 0.35, glideTo: 35 }); }
+  const TOYS = { crack, crumble, pop, inflate, slip, load };
+
   // ---- level events: the same queue particles.js drains (js/game.js calls both, same frame) -----------
   function consume(W) {
     const L = W.level;
@@ -161,6 +171,8 @@ Dangle.Audio = (function () {
       else if (e.type === 'complete') goal();
       else if (e.type === 'grab') grab();
       else if (e.type === 'release') release();
+      else if (e.type === 'cannon') { cannon(); whee(e.player); }
+      else if (TOYS[e.type]) TOYS[e.type]();
     }
   }
 

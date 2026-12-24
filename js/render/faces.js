@@ -98,7 +98,7 @@ window.Dangle = window.Dangle || {};
         eyeWhite(ctx, x, ey, 6.4 * u * big, 7.6 * u * big);
         dot(ctx, x + lx * 2.7 * u, ey + ly * 3.1 * u, (face === 'panic' ? 1.9 : face === 'whee' ? 4 : 3.3) * u);
         if (face === 'smug') {                                       // heavy eyelids in the head's own colour
-          ctx.fillStyle = Dangle.Crayon.shade(ch.body, -0.12);
+          ctx.fillStyle = Dangle.Kit.shade(ch.body, -0.12);
           ctx.beginPath(); ctx.ellipse(x, ey, 7 * u, 8.2 * u, 0, Math.PI, 0); ctx.fill();
           ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.moveTo(x - 6.4 * u, ey); ctx.lineTo(x + 6.4 * u, ey); ctx.stroke(); ctx.lineWidth = 2.5 * u;
         }

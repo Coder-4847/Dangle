@@ -1,4 +1,4 @@
-// Level rules that run every physics step: hazards, rising tides, checkpoints, the goal,
+// Level rules that run every physics step: hazards, checkpoints, the goal,
 // wind columns, trampolines and the death/respawn flow. State lives in W.level (see loader.js).
 window.Dangle = window.Dangle || {};
 
@@ -14,12 +14,6 @@ window.Dangle = window.Dangle || {};
     return dx * dx + dy * dy < r * r;
   }
   function inRect(px, py, x, y, w, h) { return px >= x && px <= x + w && py >= y && py <= y + h; }
-
-  // Current water/lava surface of a rising tide (px, y grows downward).
-  function tideTop(L, r) {
-    if (r.t0 === null) return r.startY;
-    return Math.max(r.endY, r.startY - r.speed * (L.t - r.t0));
-  }
 
   // Apply wind before the engine step. Force is mass-proportional (an acceleration), so a whole
   // player, or a crate, is lifted uniformly and the arms feel no extra tension. Inside the column the air
@@ -75,20 +69,17 @@ window.Dangle = window.Dangle || {};
     return true;
   }
 
-  function progress(L, x, y) { return L.spec.direction === 'up' ? -y : x; }
-
-  // Where a dead player comes back: beside a grounded partner who is well ahead of the
-  // checkpoint (and the spot is free), otherwise at the checkpoint.
+  // Where a dead player comes back: the start (or the last checkpoint, in the playground).
   function respawnPoint(W, p) {
     const L = W.level;
     const c = cfg();
     const at = L.checkpoint >= 0 ? L.spec.checkpoints[L.checkpoint].spawns : L.spec.spawns;
     const cp = at[p.index % at.length];
-    const need = progress(L, cp.x, cp.y) + c.PARTNER_SPAWN_LEAD * c.REACH;
-    for (const q of W.players) {
+    // Assist mode only: come back beside a friend who got further. Normally everybody makes the whole trip.
+    if (c.ASSIST) for (const q of W.players) {
       if (q === p || q.dead) continue;
       const h = q.head.position;
-      if (progress(L, h.x, h.y) < need || !grounded(W, q)) continue;
+      if (Math.hypot(h.x - cp.x, h.y - cp.y) < 2 * c.REACH || !grounded(W, q)) continue;
       const off = 2 * c.HEAD_RADIUS + 12;
       // Test (and use) a spot a little above the partner's head height: a head resting on the floor is exactly one
       // radius above it, so a probe at the same height (radius is 2 px bigger) would always touch the floor.
@@ -113,25 +104,19 @@ window.Dangle = window.Dangle || {};
         if (p.deadT <= 0) {
           const at = respawnPoint(W, p);
           P().revive(W, p, at.x, at.y);
-          for (const r of L.risers) r.t0 = null;      // the tide drains while someone is being brought back
         }
         continue;
       }
-      if (Math.abs(p.input.aimX) + Math.abs(p.input.aimY) > 0.2 || p.input.grab[0] || p.input.grab[1]) anyInput = true;
+      if (Math.abs(p.input.aimX) + Math.abs(p.input.aimY) > 0.2 || p.input.grab[0] || p.input.grab[1]) anyInput = p.moved = true;
       const hx = p.head.position.x;
       const hy = p.head.position.y;
       const hr = c.HEAD_RADIUS * 0.85;
 
       let cause = null;
+      if (p.captive) { alive++; continue; }
       for (const h of L.hazards) {
         const hit = h.type === 'water' ? inRect(hx, hy, h.x, h.y, h.w, h.h) : circleRect(hx, hy, hr, h.x, h.y, h.w, h.h);
         if (hit) { cause = h.type; break; }
-      }
-      if (!cause) {
-        for (const r of L.risers) {
-          if (r.t0 === null && hx > r.trigger0 && hx < r.trigger1) r.t0 = L.t;
-          if (hx > r.x0 && hx < r.x1 && hy > tideTop(L, r)) { cause = r.type; break; }
-        }
       }
       if (cause) { P().die(W, p, cause); continue; }
       alive++;
@@ -148,7 +133,9 @@ window.Dangle = window.Dangle || {};
     }
 
     if (anyInput && !L.started) { L.started = true; L.startT = L.t; }
-    if (!L.complete && alive > 0 && alive === W.players.length && inGoal === alive) {
+    L.inGoal = inGoal;                                               // for the counter over the finish zone
+    L.goalT = alive > 0 && alive === W.players.length && inGoal === alive ? L.goalT + dt : 0;
+    if (!L.complete && L.goalT > c.GOAL_HOLD) {
       L.complete = true;
       L.completeT = L.t;
       L.time = L.t - L.startT;
@@ -180,5 +167,5 @@ window.Dangle = window.Dangle || {};
     }
   }
 
-  Dangle.Hazards = { preStep, postStep, tideTop, respawnPoint, grounded, circleRect, inRect };
+  Dangle.Hazards = { preStep, postStep, respawnPoint, grounded, circleRect, inRect };
 })();

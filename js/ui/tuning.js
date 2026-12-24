@@ -1,4 +1,4 @@
-// Live tuning panel: sliders bound straight to Dangle.config, plus sandbox controls.
+// Live tuning panel: sliders bound straight to Dangle.config.
 // "Copy config" puts the current values on the clipboard, ready to paste into config.js.
 window.Dangle = window.Dangle || {};
 
@@ -108,9 +108,8 @@ window.Dangle = window.Dangle || {};
     }
 
     const row1 = el('div', 'tp-row');
-    row1.appendChild(button('1P', () => hooks.onPlayers(1)));
-    row1.appendChild(button('2P', () => hooks.onPlayers(2)));
-    row1.appendChild(button('Reset level (R)', hooks.onReset));
+    for (const n of [1, 2, 3, 4]) row1.appendChild(button(n + 'P', () => hooks.onPlayers(n)));
+    row1.appendChild(button('Reset', hooks.onReset));
     root.appendChild(row1);
 
     for (const [key, label, min, max, step] of SLIDERS) {
@@ -156,7 +155,7 @@ window.Dangle = window.Dangle || {};
     }));
     row2.appendChild(button('Defaults', () => { Object.assign(c, defaults); refresh(); hooks.onChange(); }));
     root.appendChild(row2);
-    root.appendChild(el('p', 'tp-help', 'P1: WASD/arrows + Q/E. P2: IJKL + U/O. Pad: stick + bumpers. ` = hide panel.'));
+    root.appendChild(el('p', 'tp-help', 'P1: WASD + Q/E. P2: IJKL + U/O. P3: arrows + , and . Pads: stick + bumpers. ` = hide panel.'));
     document.body.appendChild(root);
   }
 

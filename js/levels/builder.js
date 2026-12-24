@@ -1,120 +1,106 @@
-// Level builder: segments (segments.js) call these helpers to add geometry to a plain-data spec.
-// No Matter, no DOM: specs are pure JSON so tools/lint-levels.js can inspect them under node.
-// Everything is deterministic: same definition in, same spec out (seeded PRNG only).
+// Stage builder: hand-placed levels call these helpers to fill a plain-data spec. No Matter, no DOM, no randomness,
+// so tools can inspect specs under node. All distances are in REACH units (one full arm). A stage is one screen:
+// x runs 0..W (10.67 on a normal screen), y runs 0 (top) .. H (6, the bottom edge; below that you're gone).
 window.Dangle = window.Dangle || {};
 
 (function () {
   const cfg = () => Dangle.config;
 
-  function rngFrom(seed) {
-    let s = seed >>> 0;
-    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  }
-
   // Corner points of a block spec (handles the optional rotation about its centre).
   function blockPoly(bl) {
-    const cx = bl.x + bl.w / 2;
-    const cy = bl.y + bl.h / 2;
+    const cx = bl.x + bl.w / 2, cy = bl.y + bl.h / 2;
     const pts = [[-bl.w / 2, -bl.h / 2], [bl.w / 2, -bl.h / 2], [bl.w / 2, bl.h / 2], [-bl.w / 2, bl.h / 2]];
-    const a = bl.angle || 0;
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
+    const cos = Math.cos(bl.angle || 0), sin = Math.sin(bl.angle || 0);
     return pts.map(([px, py]) => ({ x: cx + px * cos - py * sin, y: cy + px * sin + py * cos }));
   }
 
   function create(def) {
-    const c = cfg();
-    const R = c.REACH;
+    const c = cfg(), R = c.REACH;
+    const at = (u) => Math.round(u * R);
+    const W = def.w ? at(def.w) : c.STAGE_W, H = def.h ? at(def.h) : c.STAGE_H;
     const spec = {
-      id: def.id, name: def.name, theme: def.theme, direction: def.direction || 'right',
-      coop: !!def.coop, difficulty: def.difficulty || 1,
-      blocks: [], movers: [], ropes: [], crates: [], hazards: [], trampolines: [], winds: [], risers: [],
-      checkpoints: [], gaps: [], rises: [], tides: [], beams: [], segments: [],
-      devices: [], plates: [], handles: [], heavies: [], coopTasks: [],
-      spawns: [], goal: null, bounds: null, killY: 0, length: 0,
+      id: def.id, name: def.name, theme: def.theme, w: W, h: H,
+      blocks: [], movers: [], ropes: [], crates: [], hazards: [], trampolines: [], winds: [], toys: [], hints: def.hints || [],
+      checkpoints: [], spawns: [], goal: null, bounds: { minX: 0, maxX: W, minY: 0, maxY: H }, killY: H + 45,
     };
-    const ext = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-    const b = {
-      def, spec, R, D: 160,            // D = how deep ground slabs are
-      dir: spec.direction, coop: spec.coop,
-      x: 0, y: 0,                      // cursor: where the next segment starts (floor level)
-      safe: false, cpAt: null, lastCp: 0,
-      shaft: 0, side: 1,               // vertical levels: half width of the shaft, next ledge side
-      maxFloorY: 0,
-      rnd: rngFrom(def.seed || 1),
-
-      grow(x, y) {
-        if (x < ext.minX) ext.minX = x;
-        if (x > ext.maxX) ext.maxX = x;
-        if (y < ext.minY) ext.minY = y;
-        if (y > ext.maxY) ext.maxY = y;
-      },
-      progress() { return b.dir === 'up' ? -b.y : b.x; },
-      floor(y) { if (y > b.maxFloorY) b.maxFloorY = y; },
-
-      block(x, y, w, h, kind, angle) {
-        const bl = { x, y, w, h, kind: kind || 'ground' };
+    const spawnsAt = (x, y, n) => Array.from({ length: n || 4 }, (_, i) => ({ x: at(x) + (i - 1.5) * 52, y: at(y) - c.HEAD_RADIUS - 4 }));
+    const toy = (kind, d) => { spec.toys.push(Object.assign({ kind }, d)); };
+    const s = {
+      R, spec, W: W / R, H: H / R,
+      // ---- solid things ----
+      box(x, y, w, h, kind, angle) {
+        const bl = { x: at(x), y: at(y), w: at(w), h: at(h), kind: kind || 'ground' };
         if (angle) bl.angle = angle;
         spec.blocks.push(bl);
-        for (const p of blockPoly(bl)) b.grow(p.x, p.y);
-        return bl;
+        return s;
       },
-      mover(x, y, w, h, dx, dy, period, phase, kind, dwell) {
-        spec.movers.push({ x, y, w, h, dx, dy, period, phase: phase || 0, kind: kind || 'ground', dwell: dwell || 0 });
-        b.grow(x, y); b.grow(x + w + dx, y + h + dy);
+      // An island or pillar that runs down off the bottom of the screen.
+      land(x, y, w, kind) { return s.box(x, y, w, s.H + 0.6 - y, kind); },
+      ice(x, y, w, h, angle) { return s.box(x, y, w, h, 'ice', angle); },
+      slick(x, y, w, h) { return s.box(x, y, w, h, 'noGrab'); },
+      peg(x, y, size) { const z = size || 42; spec.blocks.push({ x: at(x) - z / 2, y: at(y) - z / 2, w: z, h: z, kind: 'helper' }); return s; },
+      bar(x, y, w) { spec.blocks.push({ x: at(x), y: at(y) - 14, w: at(w), h: 28, kind: 'helper' }); return s; },
+      mover(x, y, w, h, dx, dy, period, phase, dwell) {
+        spec.movers.push({ x: at(x), y: at(y), w: at(w), h: at(h), dx: at(dx), dy: at(dy), period, phase: phase || 0, dwell: dwell || 0.1, kind: 'ground' }); return s;
       },
-      rope(x, y, n, spacing, mass) {
-        spec.ropes.push({ x, y, n, spacing, mass: mass || 1.2 });
-        b.grow(x - 20, y); b.grow(x + 20, y + n * spacing);
+      rope(x, y, len) { const n = Math.max(3, Math.round(at(len) / 33)); spec.ropes.push({ x: at(x), y: at(y), n, spacing: 33, mass: 1.2 }); return s; },
+      crate(x, y, size, mass) { const z = size || 52; spec.crates.push({ x: at(x), y: at(y) - z / 2 - 1, size: z, mass: mass || 5 }); return s; },
+      bouncer(x, y, w) { spec.trampolines.push({ x: at(x), y: at(y) - 26, w: at(w), h: 26 }); return s; },
+      wind(x, y, w, h, ax, ay) { spec.winds.push({ x: at(x), y: at(y), w: at(w), h: at(h), ax: ax || 0, ay: ay === undefined ? -c.WIND_LIFT * c.GRAVITY : ay }); return s; },
+      // ---- deadly things ---- side: which way the points face
+      spikes(x, y, w, side) {
+        const t = 24, d = side || 'up';
+        const r = d === 'up' ? { x: at(x), y: at(y) - t, w: at(w), h: t } : d === 'down' ? { x: at(x), y: at(y), w: at(w), h: t }
+          : d === 'left' ? { x: at(x) - t, y: at(y), w: t, h: at(w) } : { x: at(x), y: at(y), w: t, h: at(w) };
+        spec.hazards.push(Object.assign({ type: 'spikes', dir: d }, r)); return s;
       },
-      crate(x, y, size, mass) { spec.crates.push({ x, y, size, mass }); b.grow(x - size, y - size); },
-      hazard(type, x, y, w, h) { spec.hazards.push({ type, x, y, w, h }); b.grow(x, y); b.grow(x + w, y + h); },
-      trampoline(x, y, w, h) { spec.trampolines.push({ x, y, w, h }); b.grow(x, y); b.grow(x + w, y + h); },
-      wind(x, y, w, h, ax, ay) { spec.winds.push({ x, y, w, h, ax, ay }); },
-      riser(r) { spec.risers.push(r); b.grow(r.x0, r.endY); b.grow(r.x1, r.startY); },
-      // Co-op devices (physics/devices.js). plate/handle return their index for device(..., plates, handles).
-      plate(x, y, w, h) { spec.plates.push({ x, y, w, h }); return spec.plates.length - 1; },
-      handle(x, y, w, h) { spec.handles.push({ x, y, w, h }); b.grow(x, y); return spec.handles.length - 1; },
-      device(d) { spec.devices.push(d); b.grow(d.x, d.y); b.grow(d.x + d.w + d.dx, d.y + d.h + d.dy); },
-      heavy(x, y, size, x0, x1) { spec.heavies.push({ x, y, size, x0, x1 }); b.grow(x - size / 2, y - size / 2); },
-
-      // Records for the linter: what the player must be able to do here.
-      gap(g) { spec.gaps.push(g); },
-      // h in REACH units; gapX (ledge stacks): sideways distance between the tips, in REACH units.
-      rise(h, kind, gapX) { spec.rises.push({ x: b.x, y: b.y, h, kind, gapX }); },
-
-      // Mark the cursor as safe ground for a checkpoint; x optionally says where the flag goes.
-      markSafe(x) { b.safe = true; b.cpAt = { x: x === undefined ? b.x - 0.7 * R : x, y: b.y }; },
-
-      checkpoint(x, y) {
-        const hr = c.HEAD_RADIUS + 4;
-        spec.checkpoints.push({
-          x, y, w: 0.7 * R, h: 1.8 * R,
-          spawns: [{ x: x - 0.25 * R, y: y - hr }, { x: x + 0.25 * R, y: y - hr }],
-        });
-        b.lastCp = b.progress();
+      // A prickly pillar rising from below: deadly on top and on both sides.
+      pit(x, y, w) {
+        s.land(x, y, w).spikes(x + 0.03, y, w - 0.06);
+        return s.spikes(x, y + 0.05, s.H - y, 'left').spikes(x + w, y + 0.05, s.H - y, 'right');
       },
+      // Thorns on the inner sides of the start and finish pillars, out of reach of anyone hanging from the edge.
+      thorns() {
+        const [a, b] = [spec.blocks[0], spec.blocks[1]].sort((u, v) => u.x - v.x), low = 1.4 * R;
+        for (const [bl, d] of [[a, 'right'], [b, 'left']]) {
+          const h = H + 30 - bl.y - low;
+          if (h > 20 && bl.y + bl.h > H) spec.hazards.push({ type: 'spikes', dir: d, x: d === 'right' ? bl.x + bl.w : bl.x - 24, y: bl.y + low, w: 24, h });
+        }
+        return s;
+      },
+      // ---- toys (physics/toys.js) ----
+      hook(x, y, len, amp, period, phase) { toy('hook', { x: at(x), y: at(y), len: at(len), amp, period, phase }); return s; },
+      wheel(x, y, r, n, speed, phase) { toy('wheel', { x: at(x), y: at(y), r: at(r), n, speed, phase }); return s; },
+      crumble(x, y, w, h) { toy('crumble', { x: at(x), y: at(y), w: at(w), h: at(h || 0.3) }); return s; },
+      belt(x, y, w, v, h) { toy('belt', { x: at(x), y: at(y), w: at(w), h: at(h || 0.34), v }); return s; },
+      balloon(x, y, top) { toy('balloon', { x: at(x), y: at(y), top: at(top === undefined ? 0.4 : top) }); return s; },
+      // angles in degrees: 0 = right, 90 = straight up. a1 makes it sweep between the two.
+      cannon(x, y, power, a0, a1, period) {
+        const rad = (a) => -a * Math.PI / 180;
+        toy('cannon', { x: at(x), y: at(y), power, a0: rad(a0), a1: a1 === undefined ? rad(a0) : rad(a1), period }); return s;
+      },
+      train(y, w, n, gap, speed, phase) { toy('train', { x0: at(-1.4 - w), x1: W + at(1.4 + w), y: at(y), w: at(w), h: at(0.42), n, gap: at(gap), speed, phase }); return s; },
+      // ---- people ----
+      spawn(x, y) { spec.spawns = spawnsAt(x, y); return s; },
+      // A cannon on the start pillar: everybody waits to its left (in two rows if it's tight), not inside it.
+      settle() {
+        const sp = spec.spawns, gun = spec.toys.find((t) => t.kind === 'cannon' && sp.some((q) => Math.abs(q.x - t.x) < 110 && Math.abs(q.y - t.y) < 110));
+        if (!gun) return s;
+        const x0 = c.HEAD_RADIUS + 10, room = gun.x - 72 - x0, two = room < 132, y = sp[0].y;
+        sp.forEach((q, i) => { q.x = Math.round(x0 + (two ? (i % 2) * Math.min(52, room) : i * Math.min(52, room / 3))); q.y = y - (two && i > 1 ? 50 : 0); });
+        return s;
+      },
+      // Start and finish: a pillar each by default (h: a floating slab that thick instead).
+      start(x, y, w, h) { if (h) s.box(x, y, w, h); else s.land(x, y, w); return s.spawn(Math.max(x, 0) + (x + w - Math.max(x, 0)) / 2, y); },
+      goal(x, y, w, h) { if (h) s.box(x, y, w, h); else s.land(x, y, w); return s.zone(x, y, w); },
+      zone(x, y, w) {
+        const x0 = Math.max(0.05, x + 0.12), x1 = Math.min(s.W - 0.05, x + w - 0.12);
+        spec.goal = { x: at(x0), y: at(y) - at(1.15), w: at(x1) - at(x0), h: at(1.15) }; return s;
+      },
+      checkpoint(x, y) { spec.checkpoints.push({ x: at(x), y: at(y), w: at(0.7), h: at(1.8), spawns: spawnsAt(x, y) }); return s; },
     };
-    b.ext = ext;
-    return b;
-  }
-
-  // Wrap up after the last segment: side walls for shafts, bounds, kill plane, length.
-  function finish(b) {
-    const s = b.spec;
-    const c = cfg();
-    if (b.dir === 'up') {
-      const top = b.ext.minY - 800;
-      const bottom = b.maxFloorY + b.D;
-      b.block(-b.shaft - 60, top, 60, bottom - top, 'ground');
-      b.block(b.shaft, top, 60, bottom - top, 'ground');
-    }
-    const e = b.ext;
-    s.bounds = { minX: e.minX - 80, maxX: e.maxX + 80, minY: e.minY - 200, maxY: e.maxY + 200 };
-    s.killY = b.maxFloorY + c.KILL_DEPTH;
-    s.length = b.dir === 'up' ? (b.maxFloorY - e.minY) : (e.maxX - e.minX);
     return s;
   }
 
-  Dangle.Builder = { create, finish, blockPoly };
+  Dangle.Builder = { create, blockPoly };
 })();

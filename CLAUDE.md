@@ -1,42 +1,32 @@
 # Dangle
 
 2D physics co-op platformer (browser, Canvas 2D, Matter.js). A blobby head with two stretchy arms: grab, swing, heave, fling. Inspired by the *formula* of Heave Ho; **no reuse** of its name, art, audio or characters.
-Modes: Solo + local Co-op (2 players). 10 campaigns per mode: campaigns 1-5 = 5 levels, 6-10 = 10 levels (75/mode, 150 total). Fully offline static site, no build step.
+1-4 players on one screen (3 keyboard sets + 4 pads), 40 handmade levels in 8 worlds, every level soloable. Fully offline static site, no build step.
 
-**THE REMAKE (current work, overrides older notes below):** the user is having the game rebuilt in 3 phases: 1 feel + characters (done),
-2 new flat art, new UI, ~40 handmade one-screen levels in 8 worlds replacing all 150, 1-4 players, 3 silly features (poop button, coins,
-pest bird, minigames), audio, launch. Plan and status: top of `PROGRESS.md`. Stop after each phase and wait. Work on the session's branch;
-`main` (= the live site) is only updated in remake Phase 3.
+**THE REMAKE (current work, overrides `docs/MASTER_PROMPT.md`):** 3 phases: 1 feel + characters (done), 2 new art, UI and levels (done),
+3 silly features (poop button, coins, pest bird, minigames), audio, launch. Plan and status: top of `PROGRESS.md`. Stop after each phase and
+wait. Work on the session's branch; `main` (= the live site) is only updated in remake Phase 3.
 
 **Fresh session? Read `memory.md` first** (full handoff: state, decisions, gotchas, what's next), then this file.
-Full spec: `docs/MASTER_PROMPT.md` (read only the section for the current phase; grep/offset, never the whole file).
+Original spec (mostly superseded): `docs/MASTER_PROMPT.md`.
 Progress log: `PROGRESS.md`. Reference art (mood only, gitignored): `reference/`.
 
 ## Folder map
 ```
-index.html  css/style.css
-js/lib/matter.min.js      vendored physics (offline)
-js/config.js              ALL tuning constants (Dangle.config)
-js/core/    loop input(gameplay + menu actions, device assignment) camera characters storage(saves+unlocks) audio(synth SFX)
-js/physics/ world player grab surfaces hazards(rules: death/respawn, tides, goal, wind, trampolines) devices(co-op)
-js/levels/  builder segments segments-coop levels(registry+compile) themes campaigns(table) solo-campaigns + solo-campaigns-2 coop-campaigns + coop-campaigns-2 (all 150 real, 1-10)
-            loader test-levels sandbox
-js/render/  crayon(wobble, grain, sprites) level-layer(pre-rendered static tiles, far layer) scenery characters(head/glove sprites)
-            faces(expressions: choose + draw) splat(paint drops baked into tiles)
-            draw-world(movers, crates, ropes) draw-level(flags, liquids, darkness) draw-player particles(Fx + shake)
-js/ui/      type widgets scene menus(manager) screens screens-play(all menu screens) hud; tuning+debug (dev)
-js/dev/     stress (physics stress scenarios) stress-ui (?stress=1 table, ?stress=<name> live)
-js/game.js                entry point
-tools/sim-test.js         headless stress run [scenario] (must stay all-PASS); energy-probe.js: which step part adds energy
-tools/check-all.js        runs ALL checks below; must stay green (run before every commit)
-tools/playground-test.js  scripted player beats js/levels/playground.js (also drives the page for screenshots)
-tools/lint-levels.js      level linter (--selftest guards the linter)   tools/level-smoke.js  load/finish/respawn/unload/20 restarts
-(gap-bots, segment-bots, level-bot, coop-bots script the OLD inverted stick: retired from check-all, go with the old levels in Phase 2)
-tools/bots.js             scripted one-player policies (crawl, climb, drop, ropes, beams, ice, crates); segment-bots.js (obstacles at
-                          their limits, --probe beyond), coop-bots.js (two-player policies) and level-bot.js (every
-                          obstacle of every authored level)
-tools/gap-bots.js         scripted players prove the lint gap limits    tools/camera-test.js  camera maths
-tools/progress-test.js    saves + unlock rules   tools/serve.py  no-cache dev server (preview uses it)
+index.html  css/style.css  fonts/ (Lilita One, Fredoka; OFL)
+js/config.js     ALL tuning constants (Dangle.config)
+js/core/         loop input(devices k1-k3, p0-p3; roster; menu actions) camera(whole stage or follow) characters storage(saves+unlocks) audio(synth)
+js/physics/      world player grab surfaces hazards(death/respawn, finish, wind) toys(hook wheel crumble belt balloon cannon train)
+js/levels/       builder(s.box, s.peg, s.hook ...) levels(registry) worlds(the 8 worlds) world-levels-1/-2 themes(colours) playground loader
+js/render/       kit(shapes, sprites) backdrop level-layer(ground tiles) draw-toys draw-level(finish, drop) draw-world(movers, crates, ropes)
+                 characters faces draw-player particles(Fx) splat
+js/ui/           type widgets scene(logo, chains, thumbnails) menus(manager) screens(title, main, lobby, worlds) screens-game(pause, results,
+                 settings, controls) hud; tuning+debug (dev)
+js/dev/          stress scenarios + ?stress=1 page
+js/game.js       entry point: phases, wipes, results
+tools/check-all.js    runs ALL checks; must stay green (run before every commit)
+tools/solver.js       proves levels beatable alone; after changing a level or physics: `node tools/solver.js <id>`, then `--check`
+tools/                sim-test lint-levels level-smoke(1-4P) playground-test progress-test camera-test level-sheet(pictures) energy-probe serve.py
 ```
 
 ## Conventions
@@ -56,17 +46,14 @@ tools/progress-test.js    saves + unlock rules   tools/serve.py  no-cache dev se
 - Every arm force has a reaction: on the head, on the other hand if it has an anchor grip (brace), or on the floor when standing. The only
   deliberate exceptions are small and airborne: `AIR_STEER`, `AIR_REACTION`, `FLING_BOOST`.
 - Art is read-only: render code never writes physics state (cosmetic state lives in render-side WeakMaps).
-- Levels are data: segments (js/levels/segments.js) -> spec (plain JSON) -> loader -> world. New segment = add fn + lint rule + smoke coverage. Distances in REACH units.
+- Levels are data: `build(s)` -> spec (plain JSON) -> loader -> world. One screen = 10.67 x 6 REACH units, y down.
+- Toy state lives only in `toy.s` (the solver snapshots it). New toy = toys.js + draw-toys.js + lint rule + events for Fx/Audio.
 - Editing files with python on this machine: always `io.open(..., encoding='utf-8')` (default is cp1252).
 
 ## Quality bar
 Physics feel is the product: reliable grabs, weighty but predictable swings, no jitter/NaN/tunneling. Fixed timestep (1/120) + accumulator + render interpolation, identical at 60/120/144 Hz. Stable 60 fps, zero console errors, clean level load/unload, crisp on high-DPI, correct on resize, auto-pause on blur. Restrained flat visuals.
 
 ## Working protocol
-- Start of phase: read CLAUDE.md + PROGRESS.md + only the current phase section. Check the model matches the phase tag; if not, stop and tell the user: "This phase needs <model>. Please run /model, switch, and say 'Start Phase N' again."
-- End of phase: verify Definition of Done, update PROGRESS.md, local commit `Phase N: <name>`, print the PHASE COMPLETE block (format in MASTER_PROMPT section 3), then STOP and wait. Never start the next phase unprompted. Fix reported bugs within the current phase.
-- NEVER push to GitHub before Phase 11 and explicit user confirmation.
-- Token discipline: short messages, targeted edits, no re-reading files just written, stay in scope, verify with small scripts / debug overlay.
-
-## Phases (model)
-0 Setup (Sonnet 5) · 1 Physics sandbox (Sonnet 5) · 2 Physics hardening (**Opus 5.5**) · 3 Level engine (Sonnet 5) · 4 Art + characters (**Opus 5.5**, user override) · 5 Menus/saves/HUD · 6 Solo camp. 1-5 · 7 Solo camp. 6-10 · 8 Co-op + camp. 1-5 (**Opus 5.5**, user override) · 9 Co-op camp. 6-10 · 10 Audio/juice/QA (5,6,7,9,10: Sonnet 5) · gate: user confirms · 11 Final refine + GitHub (**Opus 5.5**)
+- Start of phase: read this file and the top of PROGRESS.md. End of phase: run all checks, look at the real page, update PROGRESS.md, commit and
+  push the session's branch, say what is unverified, then STOP and wait. Never start the next phase unprompted.
+- Token discipline: short messages, targeted edits, no re-reading files just written, stay in scope.

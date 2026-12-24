@@ -17,6 +17,8 @@ window.Dangle = window.Dangle || {};
       coyoteT: 0,         // time left to still use the last contact (s)
       lastBody: null,     // last contact, remembered for coyote grabs...
       lastLX: 0, lastLY: 0, // ...as an anchor in that body's local (rotating) frame
+      iceT: 0,            // s this grip has been on ice
+      numbT: 0,           // s until a hand that slipped off ice can grab again
       contact: null,      // body touched this step (debug / glow)
     };
   }
@@ -79,11 +81,14 @@ window.Dangle = window.Dangle || {};
     const list = W.grabbables;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
+      if (b.dg.off) continue;                                 // crumbled away, popped
       const own = b.dg.owner;
       if (own === p || (own && own.dead)) continue;          // never grab yourself or the dead
       const bb = b.bounds;
       if (bb.min.x > hx + R || bb.max.x < hx - R || bb.min.y > hy + R || bb.max.y < hy - R) continue;
       closest(b, hx, hy, probe);
+      // A slipped hand can sink into the ground: it must not catch hold from the inside.
+      if (b.isStatic && b.dg.kind !== 'balloon' && probe.dist < -4) continue;
       if (probe.dist < best.dist) {
         best.body = b; best.dist = probe.dist;
         best.x = probe.x; best.y = probe.y; best.nx = probe.nx; best.ny = probe.ny;
@@ -122,6 +127,7 @@ window.Dangle = window.Dangle || {};
       damping: 0,
     });
     g.target = body;
+    g.iceT = 0;
     g.lastBody = null;
     Dangle.World.addConstraint(W, g.pin);
     if (W.level) W.level.events.push({ type: 'grab', x: ax, y: ay, friend: !!body.dg.owner });
@@ -138,6 +144,13 @@ window.Dangle = window.Dangle || {};
     if (W.level) W.level.events.push({ type: 'release' });
   }
 
+  // Spikes hurt hands too: no grip lands on them.
+  function prickly(W, x, y) {
+    if (!W.level) return false;
+    for (const h of W.level.hazards) if (h.type === 'spikes' && Dangle.Hazards.circleRect(x, y, cfg().HAND_RADIUS * 0.8, h.x, h.y, h.w, h.h)) return true;
+    return false;
+  }
+
   function updateHand(W, p, i, dt) {
     const c = cfg();
     const g = p.grab[i];
@@ -145,6 +158,13 @@ window.Dangle = window.Dangle || {};
     const held = p.input.grab[i];
 
     if (g.pin) {
+      if (g.target.dg.slick) {                                 // ice: the grip slides, then goes
+        g.iceT += dt;
+        if (held && g.iceT > c.ICE_HOLD) {
+          if (W.level) W.level.events.push({ type: 'slip', x: hand.position.x, y: hand.position.y });
+          release(W, g); g.numbT = c.ICE_NUMB; g.held = held; return;
+        }
+      }
       if (!held) release(W, g);
       else if (g.pin.length > 0) g.pin.length = Math.max(0, g.pin.length - c.GRAB_REEL * dt);
       g.held = held;
@@ -153,12 +173,16 @@ window.Dangle = window.Dangle || {};
     }
 
     // Press buffer: holding keeps it topped up, releasing lets it drain (a quick tap still counts).
+    if (g.numbT > 0) { g.numbT -= dt; g.wantT = 0; g.contact = null; return; }
     if (held) g.wantT = c.GRAB_BUFFER; else g.wantT = Math.max(0, g.wantT - dt);
     g.held = held;
     g.coyoteT = Math.max(0, g.coyoteT - dt);
 
-    const hit = findContact(W, p, hand);
+    let hit = findContact(W, p, hand);
     g.contact = hit ? hit.body : null;
+    // Never pin a hand further out than its arm goes, or the reel-in would yank the whole body.
+    if (hit && Math.hypot(hit.x + hit.nx * c.HAND_RADIUS - p.head.position.x, hit.y + hit.ny * c.HAND_RADIUS - p.head.position.y) > c.REACH * c.ARM_MAX_STRETCH + 2) hit = null;
+    if (hit && hit.body.isStatic && prickly(W, hit.x + hit.nx * c.HAND_RADIUS, hit.y + hit.ny * c.HAND_RADIUS)) hit = null;
     if (hit) {
       // Anchor = where the hand centre sits when just touching the surface.
       const ax = hit.x + hit.nx * c.HAND_RADIUS;

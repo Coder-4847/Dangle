@@ -1,91 +1,64 @@
-// Chunky hand-lettered text with a crayon treatment, using a bundled-with-the-OS font stack (no font
-// requests): thick dark-tinted outline, flat fill, grain, and a per-letter wobble that is seeded, so
-// it never shimmers. Static strings are rendered once into cached sprites; per-frame numbers use plain().
+// Text. Headings: Lilita One with a thick dark outline and a drop edge, rendered once per string into cached sprites.
+// Everything else (and numbers that change every frame): plain(). Both fonts ship in fonts/ (SIL OFL).
 window.Dangle = window.Dangle || {};
 
 (function () {
-  const FAMILY = '"Trebuchet MS", "Segoe UI", "Helvetica Neue", system-ui, sans-serif';
-  const cache = new Map();
-  const CAP = 300;
+  const HEAD = '"Lilita One", "Arial Rounded MT Bold", "Arial Black", sans-serif';
+  const BODY = 'Fredoka, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+  const INK = '#2a2950';
+  const cache = new Map(), widths = new Map();
+  const CAP = 200;
   let res = 2;
   const measureCtx = document.createElement('canvas').getContext('2d');
 
-  function font(size, weight) { return `${weight || 'bold'} ${size}px ${FAMILY}`; }
-  function measure(str, size) { measureCtx.font = font(size); return measureCtx.measureText(str).width; }
-  function setResolution(dpr) { res = Math.min(3, Math.max(2, Math.ceil(dpr))); cache.clear(); }
+  function font(size, display) { return display ? `${size}px ${HEAD}` : `600 ${size}px ${BODY}`; }
+  function measure(str, size, display) {
+    const key = (display ? 'h' : 'b') + str;
+    let w = widths.get(key);
+    if (w === undefined) { measureCtx.font = font(100, display); w = measureCtx.measureText(str).width / 100; if (widths.size > 600) widths.clear(); widths.set(key, w); }
+    return w * size;
+  }
+  function clear() { for (const s of cache.values()) s.canvas.width = s.canvas.height = 0; cache.clear(); widths.clear(); }
+  function setResolution(px) { res = Math.min(4, Math.max(1, Math.ceil(px * 2) / 2)); clear(); }
+  // Canvas text can't wait for a web font by itself: load them, then redo anything drawn with the stand-in.
+  if (document.fonts && document.fonts.load) Promise.all(['40px "Lilita One"', '600 20px Fredoka'].map((f) => document.fonts.load(f))).then(clear, () => {});
 
-  // Sprite for a string. opts: fill, stroke, wobble (px of baseline jitter, default size*0.03), grain (0..1).
-  function sprite(str, size, opts) {
-    const key = `${str}|${size}|${opts.fill}|${opts.stroke}|${opts.wobble}|${res}`;
+  function sprite(str, size, fill, stroke, weight) {
+    const key = `${str}|${size}|${fill}|${stroke}|${weight}`;
     let s = cache.get(key);
     if (s) return s;
-    const pad = Math.ceil(size * 0.22);
-    const w = Math.ceil(measure(str, size)) + 2 * pad;
-    const h = Math.ceil(size * 1.35) + 2 * pad;
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(w * res); c.height = Math.ceil(h * res);
-    const g = c.getContext('2d');
-    g.scale(res, res);
-    g.font = font(size);
-    g.textBaseline = 'alphabetic';
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    const base = pad + size * 1.0;
-    const rnd = Dangle.Crayon.rng(str.length * 977 + size);
-    const wob = opts.wobble === undefined ? size * 0.03 : opts.wobble;
-    let x = pad;
-    // Outline pass for every letter, then fill pass, so neighbouring outlines never cut into fills.
-    const spots = [];
-    for (const ch of str) {
-      spots.push({ ch, x, y: base + (rnd() - 0.5) * 2 * wob, r: (rnd() - 0.5) * 0.08 });
-      x += measure(ch, size);
-    }
-    const kern = (measure(str, size) - (x - pad));   // keep the overall width even with per-char measuring
-    const draw = (stroke) => {
-      for (const sp of spots) {
-        g.save();
-        g.translate(sp.x + kern * (sp.x - pad) / Math.max(1, x - pad), sp.y);
-        g.rotate(sp.r);
-        if (stroke) { g.strokeStyle = opts.stroke; g.lineWidth = size * 0.2; g.strokeText(sp.ch, 0, 0); }
-        else { g.fillStyle = opts.fill; g.fillText(sp.ch, 0, 0); }
-        g.restore();
-      }
-    };
-    g.globalAlpha = 0.4; draw(true); g.globalAlpha = 1;
-    g.save(); g.scale(1, 1); g.lineWidth = size * 0.14; draw(true); g.restore();
-    draw(false);
-    Dangle.Crayon.grain(g, 0, 0, w, h, opts.grain === undefined ? 0.9 : opts.grain);
-    s = { canvas: c, w, h, pad, base };
-    if (cache.size > CAP) cache.delete(cache.keys().next().value);
+    const drop = size * 0.07, pad = Math.ceil(size * weight / 2 + drop + 3), tw = measure(str, size, true), w = Math.ceil(tw) + 2 * pad, h = Math.ceil(size * 1.1) + 2 * pad, base = pad + size * 0.86;
+    s = Dangle.Kit.sprite(w, h, res, (g) => {
+      g.font = font(size, true); g.lineJoin = 'round'; g.lineWidth = size * weight;
+      g.strokeStyle = stroke; g.fillStyle = stroke;
+      if (weight) for (const dy of [drop, 0]) g.strokeText(str, pad, base + dy);
+      g.fillStyle = fill; g.fillText(str, pad, base);
+    });
+    Object.assign(s, { pad, base, tw });
+    if (cache.size >= CAP) { const k = cache.keys().next().value, old = cache.get(k); old.canvas.width = old.canvas.height = 0; cache.delete(k); }
     cache.set(key, s);
     return s;
   }
 
-  // Draw hand-lettered text. align: 'left' | 'center' | 'right'. (x, y) is the baseline start.
+  // Heading. (x, y) is the baseline start. opts: fill, stroke, align ('left' | 'center' | 'right'), alpha, weight (outline, x size)
   function text(ctx, str, x, y, size, opts) {
     opts = opts || {};
-    const s = sprite(str, size, { fill: opts.fill || '#3a3a48', stroke: opts.stroke || '#fdf0dc', wobble: opts.wobble, grain: opts.grain });
-    if (!s.w || !s.h) return;                   // a zero-size window (hidden pane) has nothing to draw
-    let dx = x - s.pad;
-    const inner = s.w - 2 * s.pad;
-    if (opts.align === 'center') dx = x - inner / 2 - s.pad;
-    else if (opts.align === 'right') dx = x - inner - s.pad;
-    const prev = ctx.globalAlpha;
+    if (!str) return;
+    const s = sprite(str, size, opts.fill || '#ffffff', opts.stroke || INK, opts.weight === undefined ? 0.24 : opts.weight);
+    const dx = opts.align === 'center' ? x - s.tw / 2 : opts.align === 'right' ? x - s.tw : x, prev = ctx.globalAlpha;
     if (opts.alpha !== undefined) ctx.globalAlpha = prev * opts.alpha;
-    ctx.drawImage(s.canvas, dx, y - s.base, s.w, s.h);
+    ctx.drawImage(s.canvas, dx - s.pad, y - s.base, s.w, s.h);
     ctx.globalAlpha = prev;
   }
 
-  // Plain crisp text with a light halo: for values that change every frame.
-  function plain(ctx, str, x, y, size, color, align, halo) {
-    ctx.font = font(size);
-    ctx.textAlign = align || 'left';
-    ctx.textBaseline = 'alphabetic';
-    if (halo !== false) { ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.22; ctx.strokeStyle = halo || 'rgba(253,240,220,0.95)'; ctx.strokeText(str, x, y); }
-    ctx.fillStyle = color || '#3a3a48';
-    ctx.fillText(str, x, y);
+  // Plain crisp text. halo: a colour to outline it with. display: use the heading font.
+  function plain(ctx, str, x, y, size, color, align, halo, display) {
+    ctx.font = font(size, display);
+    ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic';
+    if (halo) { ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.24; ctx.strokeStyle = halo; ctx.strokeText(str, x, y); }
+    ctx.fillStyle = color || INK; ctx.fillText(str, x, y);
     ctx.textAlign = 'left';
   }
 
-  Dangle.Type = { text, plain, measure, font, setResolution, FAMILY };
+  Dangle.Type = { text, plain, measure, font, setResolution };
 })();

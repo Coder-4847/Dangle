@@ -22,7 +22,7 @@ window.Dangle = window.Dangle || {};
       restitution: 0,
     });
     if (opts.angle) M.Body.setAngle(b, opts.angle);
-    reg(W, b, kind, { grabbable: !noGrab && kind !== 'trampoline', size: { w, h } });   // 'handle' (co-op grab bar) is grabbable too
+    reg(W, b, kind, { grabbable: !noGrab && kind !== 'trampoline' && kind !== 'wall', size: { w, h }, hidden: opts.hidden });
     if (kind === 'ice') b.dg.slick = true;
     return b;
   }
@@ -34,7 +34,7 @@ window.Dangle = window.Dangle || {};
     return reg(W, b, 'crate', { size: { w: size, h: size } });
   }
 
-  // A static block that Dangle.Devices moves itself (gates, co-op lifts, heavy crates): drawn and interpolated like a
+  // A static block that Dangle.Toys moves itself (hooks, wheels, train carts): drawn and interpolated like a
   // moving platform, carries heads and hands the same way, but ignores the mover timetable below.
   function driven(W, x, y, w, h, kind) {
     const b = block(W, x, y, w, h, kind);

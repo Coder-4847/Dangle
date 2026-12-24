@@ -1,6 +1,6 @@
-// Camera: follows the players with lookahead, frames both in co-op (zoom clamped, arrows for
-// anyone off-screen), stays inside the level, and opens with a pan from the goal back to the
-// start. Runs in render time with exponential smoothing, so it is identical at any refresh rate.
+// Camera: a one-screen stage is simply shown whole. On anything bigger (the playground) it follows the players with
+// lookahead, frames everybody (zoom clamped), and stays inside the level; it can open with a pan from the finish.
+// Either way, anyone off screen gets an arrow. Runs in render time with exponential smoothing, so it is identical at any refresh rate.
 window.Dangle = window.Dangle || {};
 
 (function () {
@@ -10,7 +10,7 @@ window.Dangle = window.Dangle || {};
   const view = { x0: 0, y0: 0, x1: 0, y1: 0 };   // world rect on screen, for effects
   const arrows = [];   // off-screen players, for the HUD: {index, x, y, angle}
 
-  // level: { bounds: {minX,maxX,minY,maxY}, goal: {x,y,w,h}, direction } or null (no limits, no intro)
+  // level: { bounds: {minX,maxX,minY,maxY}, goal?: {x,y,w,h} (pan from there), whole?: true (always show all of it) } or null (no limits, no intro)
   function setLevel(level) {
     cam.level = level;
     cam.ready = false;
@@ -21,7 +21,12 @@ window.Dangle = window.Dangle || {};
 
   // Ideal framing for the targets: {x, y, scale}. Bigger spread = more zoom out, up to the cap.
   function fit(targets, viewW, viewH, out) {
-    const c = Dangle.config;
+    const c = Dangle.config, b = cam.level && cam.level.whole && cam.level.bounds;
+    if (b) {
+      out.x = (b.minX + b.maxX) / 2; out.y = (b.minY + b.maxY) / 2; out.scale = Math.min(viewW / (b.maxX - b.minX), viewH / (b.maxY - b.minY));
+      out.y -= Math.max(0, viewH / out.scale - (b.maxY - b.minY)) * 0.36;          // tall window: more sky, not more of what's below
+      return out;
+    }
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const t of targets) {
       if (t.x < minX) minX = t.x; if (t.x > maxX) maxX = t.x;
@@ -52,22 +57,21 @@ window.Dangle = window.Dangle || {};
   // targets: [{index, x, y, vx, vy}] (alive players, interpolated). skipIntro: any player input.
   function update(dt, targets, viewW, viewH, skipIntro) {
     const c = Dangle.config;
-    if (!targets.length) return;
+    const whole = !!(cam.level && cam.level.whole);
+    if (!targets.length && !whole) { arrows.length = 0; return; }
     fit(targets, viewW, viewH, want);
 
     // Lookahead leads the motion along the level's direction of travel; smoothed slowly.
     let vx = 0, vy = 0;
     for (const t of targets) { vx += t.vx; vy += t.vy; }
-    vx /= targets.length; vy /= targets.length;
-    const up = cam.level && cam.level.direction === 'up';
-    const tx = up ? 0 : clamp(vx * 0.3, -c.CAM_LOOKAHEAD, c.CAM_LOOKAHEAD);
-    const ty = up ? clamp(vy * 0.3, -c.CAM_LOOKAHEAD, c.CAM_LOOKAHEAD) : clamp(vy * 0.1, -c.CAM_LOOKAHEAD / 3, c.CAM_LOOKAHEAD / 3);
+    vx /= targets.length || 1; vy /= targets.length || 1;
+    const tx = clamp(vx * 0.3, -c.CAM_LOOKAHEAD, c.CAM_LOOKAHEAD);
+    const ty = clamp(vy * 0.1, -c.CAM_LOOKAHEAD / 3, c.CAM_LOOKAHEAD / 3);
     const kl = 1 - Math.exp(-c.CAM_LOOK_SMOOTH * dt);
     cam.lookX += (tx - cam.lookX) * kl;
     cam.lookY += (ty - cam.lookY) * kl;
-    want.x += cam.lookX;
-    want.y += cam.lookY;
-    clampToBounds(want, viewW, viewH);
+    if (whole) cam.ready = false;                    // no easing: the stage fits the window exactly, always
+    else { want.x += cam.lookX; want.y += cam.lookY; clampToBounds(want, viewW, viewH); }
 
     if (cam.introOn) {
       if (skipIntro && cam.introT > 0.5) cam.introT = c.CAM_INTRO_HOLD + c.CAM_INTRO_PAN;
@@ -96,13 +100,13 @@ window.Dangle = window.Dangle || {};
     view.x0 = cam.x - viewW / (2 * cam.scale); view.x1 = cam.x + viewW / (2 * cam.scale);
     view.y0 = cam.y - viewH / (2 * cam.scale); view.y1 = cam.y + viewH / (2 * cam.scale);
 
-    // Anyone the zoom limit couldn't fit gets an arrow at the screen edge.
+    // Anyone out of sight (flung over the top, or beyond the zoom limit) gets an arrow at the screen edge.
     arrows.length = 0;
-    const inset = 44;
+    const inset = 52, slack = 24 * cam.scale;
     for (const t of targets) {
       const sx = viewW / 2 + (t.x - cam.x) * cam.scale;
       const sy = viewH / 2 + (t.y - cam.y) * cam.scale;
-      if (sx >= inset && sx <= viewW - inset && sy >= inset && sy <= viewH - inset) continue;
+      if (sx >= -slack && sx <= viewW + slack && sy >= -slack && sy <= viewH - slack) continue;
       const ang = Math.atan2(sy - viewH / 2, sx - viewW / 2);
       arrows.push({ index: t.index, x: clamp(sx, inset, viewW - inset), y: clamp(sy, inset, viewH - inset), angle: ang });
     }

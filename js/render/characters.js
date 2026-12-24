@@ -3,7 +3,7 @@
 window.Dangle = window.Dangle || {};
 
 (function () {
-  const C = () => Dangle.Crayon;
+  const C = () => Dangle.Kit;
   const cache = new Map();
   const HEAD_PAD = 8;
   const HAT_ROOM = 30;
@@ -34,7 +34,7 @@ window.Dangle = window.Dangle || {};
       for (let x = -r; x < r; x += 6) { g.beginPath(); g.moveTo(x, -r * 0.62); g.lineTo(x, -r * 1.3); g.stroke(); }
       g.restore();
       g.strokeStyle = C().shade(ch.hatColor, -0.4); g.lineWidth = 1.5; g.stroke(p);
-      g.fillStyle = '#fff4e6'; g.fill(C().blobPath(0, -r * 1.12, 6.5, 11, 0.8));
+      g.fillStyle = '#fff4e6'; C().circle(g, 0, -r * 1.14, 7); g.fill();
     },
     bow(g, r, ch) {
       g.save(); g.translate(r * 0.45, -r * 0.85); g.rotate(0.35);

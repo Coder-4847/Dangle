@@ -1,12 +1,11 @@
 // Run every automated check: node tools/check-all.js   (independent checks run side by side)
-// physics stress tests, the playground's scripted player, level linter (+ its selftest), saves, level smoke, camera.
-// NOT run: gap-bots, segment-bots, level-bot, coop-bots. They script the old inverted stick ("push away from the
-// grip") and prove the 150 segment levels, all of which Phase 2 of the remake replaces.
+// physics stress tests, saved solutions of every level, the playground's scripted player, level linter, saves, smoke, camera.
 const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
 const checks = [
   ['physics stress tests', 'sim-test.js'],
+  ['all levels finishable', 'solver.js', '--check'],
   ['playground bot', 'playground-test.js'],
   ['level linter selftest', 'lint-levels.js', '--selftest'],
   ['level linter', 'lint-levels.js'],

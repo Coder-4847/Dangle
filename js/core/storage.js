@@ -1,34 +1,25 @@
-// Persistence: settings and progress in localStorage (always in try/catch; falls back to memory when
-// storage is blocked, and remembers that so the UI can say progress won't be kept).
-// Also the unlock rules. Pure logic + storage: no DOM, so tools/progress-test.js can run it under node.
+// Persistence: settings and progress in localStorage (always in try/catch; falls back to memory when storage is
+// blocked, and remembers that so the UI can say progress won't be kept). Also the unlock rules.
+// Pure logic + storage: no DOM, so tools/progress-test.js can run it under node.
 window.Dangle = window.Dangle || {};
 
 (function () {
   const KEY_SETTINGS = 'dangle.v1.settings';
-  const KEY_PROGRESS = 'dangle.v1.progress';
+  const KEY_PROGRESS = 'dangle.v2.progress';     // v1 was the old 150 levels
+  const OPEN_NEXT = 3;                           // levels to finish before the next world opens
+  const AHEAD = 2;                               // levels open beyond the ones you've finished, so nobody gets stuck
 
-  const DEFAULT_SETTINGS = {
-    volume: 0.8,
-    toggleGrab: false,
-    assist: false,
-    reduceShake: false,
-    mouseAim: false,
-    chars: [0, 1],
-    // Per player: which keyboard scheme ('auto' | 'wasd' | 'ijkl' | 'none') and gamepad ('auto' | 0..3 | 'none').
-    controls: [{ kb: 'auto', pad: 'auto' }, { kb: 'auto', pad: 'auto' }],
-  };
+  const DEFAULT_SETTINGS = { volume: 0.8, toggleGrab: false, assist: false, reduceShake: false, mouseAim: false, chars: [0, 1, 2, 3] };
 
   let persistent = true;              // false when localStorage is unavailable
   const memory = {};                  // fallback store
-  let settings = null;
-  let progress = null;
-  let dev = false;                    // ?dev=1 unlocks everything
+  let settings = null, progress = null, dev = false;
 
   function read(key) {
     try {
       const raw = window.localStorage.getItem(key);
       return raw ? JSON.parse(raw) : null;
-    } catch (e) { persistent = false; return memory[key] ? JSON.parse(memory[key]) : null; }
+    } catch (e) { if (!(e instanceof SyntaxError)) persistent = false; return memory[key] ? JSON.parse(memory[key]) : null; }
   }
   function write(key, value) {
     const raw = JSON.stringify(value);
@@ -36,37 +27,22 @@ window.Dangle = window.Dangle || {};
     try { window.localStorage.setItem(key, raw); } catch (e) { persistent = false; }
   }
 
-  // Merge saved values over defaults, keeping only keys we know (a corrupted or older save can't break us).
+  // Merge saved values over defaults, keeping only what we know (a corrupted or older save can't break us).
   function sanitizeSettings(raw) {
     const s = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     if (!raw || typeof raw !== 'object') return s;
     const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
     s.volume = num(raw.volume, 0, 1, s.volume);
     for (const k of ['toggleGrab', 'assist', 'reduceShake', 'mouseAim']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
-    if (Array.isArray(raw.chars)) s.chars = [0, 1].map((i) => num(raw.chars[i], 0, 99, s.chars[i]) | 0);
-    if (Array.isArray(raw.controls)) {
-      s.controls = [0, 1].map((i) => {
-        const c = raw.controls[i] || {};
-        return {
-          kb: ['auto', 'wasd', 'ijkl', 'none'].indexOf(c.kb) >= 0 ? c.kb : 'auto',
-          pad: c.pad === 'auto' || c.pad === 'none' || (Number.isInteger(c.pad) && c.pad >= 0 && c.pad < 4) ? c.pad : 'auto',
-        };
-      });
-    }
+    if (Array.isArray(raw.chars)) s.chars = s.chars.map((d, i) => num(raw.chars[i], 0, 99, d) | 0);
     return s;
   }
-
   function sanitizeProgress(raw) {
-    const p = { solo: {}, coop: {} };
-    if (!raw || typeof raw !== 'object') return p;
-    for (const mode of ['solo', 'coop']) {
-      const src = raw[mode];
-      if (!src || typeof src !== 'object') continue;
-      for (const id of Object.keys(src)) {
-        const r = src[id];
-        if (!r || typeof r !== 'object') continue;
-        p[mode][id] = { done: !!r.done, best: typeof r.best === 'number' && r.best > 0 ? r.best : 0, clean: !!r.clean };
-      }
+    const p = { levels: {} }, src = raw && typeof raw === 'object' && raw.levels;
+    if (!src || typeof src !== 'object') return p;
+    for (const id of Object.keys(src)) {
+      const r = src[id];
+      if (r && typeof r === 'object' && Dangle.Worlds.parse(id)) p.levels[id] = { done: !!r.done, best: typeof r.best === 'number' && r.best > 0 && isFinite(r.best) ? r.best : 0, clean: !!r.clean };
     }
     return p;
   }
@@ -76,66 +52,44 @@ window.Dangle = window.Dangle || {};
     settings = sanitizeSettings(read(KEY_SETTINGS));
     progress = sanitizeProgress(read(KEY_PROGRESS));
   }
-
   function getSettings() { if (!settings) init(); return settings; }
   function saveSettings() { write(KEY_SETTINGS, settings); }
+  function record(id) { if (!progress) init(); return progress.levels[id] || null; }
 
-  function record(mode, id) { if (!progress) init(); return progress[mode][id] || null; }
-
-  // Called when a level is finished. Returns { newBest, first, clean, best }.
-  function recordResult(mode, id, time, deaths) {
-    if (!progress) init();
-    const prev = progress[mode][id] || { done: false, best: 0, clean: false };
-    const first = !prev.done;
-    const newBest = !prev.done || time < prev.best;
-    const clean = deaths === 0;
-    progress[mode][id] = { done: true, best: newBest ? time : prev.best, clean: prev.clean || clean };
+  // Called when a level is finished.
+  function recordResult(id, time, deaths) {
+    const prev = record(id) || { done: false, best: 0, clean: false };
+    const first = !prev.done, clean = deaths === 0, newBest = first || time < prev.best;
+    progress.levels[id] = { done: true, best: newBest ? time : prev.best, clean: prev.clean || clean };
     write(KEY_PROGRESS, progress);
-    return { first, newBest, clean, best: progress[mode][id].best, prevBest: prev.best };
+    return { first, newBest, clean, best: progress.levels[id].best, prevBest: prev.best };
   }
 
-  // ---- unlock rules ------------------------------------------------------------------------
-  // Levels unlock in order inside a campaign; a campaign unlocks when the one before it is fully done.
-  function isDone(mode, id) { const r = record(mode, id); return !!(r && r.done); }
-
-  function campaignDone(mode, c) {
-    const C = Dangle.Campaigns;
-    for (let n = 1; n <= C.list[c - 1].levels; n++) if (!isDone(mode, C.levelId(mode, c, n))) return false;
+  // ---- unlock rules ----
+  function isDone(id) { const r = record(id); return !!(r && r.done); }
+  function worldProgress(w) {
+    let done = 0, clean = 0;
+    for (let n = 1; n <= Dangle.Worlds.PER; n++) { const r = record(Dangle.Worlds.levelId(w, n)); if (r && r.done) { done++; if (r.clean) clean++; } }
+    return { done, clean, total: Dangle.Worlds.PER };
+  }
+  function worldUnlocked(w) {
+    if (dev) return true;
+    for (let i = 1; i < w; i++) if (worldProgress(i).done < OPEN_NEXT) return false;
     return true;
   }
-  function campaignUnlocked(mode, c) { return dev || c === 1 || campaignDone(mode, c - 1); }
-  function levelUnlocked(mode, c, n) {
-    if (dev) return true;
-    if (!campaignUnlocked(mode, c)) return false;
-    return n === 1 || isDone(mode, Dangle.Campaigns.levelId(mode, c, n - 1));
+  function levelUnlocked(id) {
+    const p = Dangle.Worlds.parse(id);
+    return !!p && (dev || (worldUnlocked(p.w) && (isDone(id) || p.n <= worldProgress(p.w).done + AHEAD)));
   }
-  function campaignProgress(mode, c) {
-    const C = Dangle.Campaigns;
-    let done = 0, clean = 0;
-    const total = C.list[c - 1].levels;
-    for (let n = 1; n <= total; n++) {
-      const r = record(mode, C.levelId(mode, c, n));
-      if (r && r.done) { done++; if (r.clean) clean++; }
-    }
-    return { done, clean, total };
-  }
-  // The level "Continue" should open: the first unfinished unlocked one.
-  function nextUp(mode) {
-    const C = Dangle.Campaigns;
-    for (let c = 1; c <= C.list.length; c++) {
-      if (!campaignUnlocked(mode, c)) break;
-      for (let n = 1; n <= C.list[c - 1].levels; n++) if (!isDone(mode, C.levelId(mode, c, n))) return { c, n };
-    }
-    return { c: 1, n: 1 };
-  }
-
-  function reset() { progress = { solo: {}, coop: {} }; write(KEY_PROGRESS, progress); }
+  function totals() { let done = 0, clean = 0; for (const w of Dangle.Worlds.list) { const q = worldProgress(w.id); done += q.done; clean += q.clean; } return { done, clean, total: Dangle.Worlds.total }; }
+  // The first unfinished level that's open (where the level select starts).
+  function nextUp() { return Dangle.Worlds.allIds().find((id) => !isDone(id) && levelUnlocked(id)) || Dangle.Worlds.levelId(1, 1); }
+  function reset() { progress = { levels: {} }; write(KEY_PROGRESS, progress); }
 
   Dangle.Storage = {
     init, getSettings, saveSettings, record, recordResult, reset, sanitizeSettings, sanitizeProgress,
-    campaignUnlocked, levelUnlocked, campaignDone, campaignProgress, nextUp, isDone,
+    isDone, worldProgress, worldUnlocked, levelUnlocked, totals, nextUp, OPEN_NEXT, DEFAULT_SETTINGS,
     get persistent() { return persistent; },
     get dev() { return dev; },
-    DEFAULT_SETTINGS,
   };
 })();

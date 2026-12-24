@@ -2,7 +2,7 @@
 
 ## THE REMAKE (3 phases, requested after Phase 11)
 Goal: a polished, funny, brand-new-feeling game in the spirit of Heave Ho (its formula only: original name, art, characters, levels, audio).
-1. **Feel and characters** (done, below). 2. **New look, new UI everywhere, ~40 handmade levels in 8 worlds** (each with its own toy: wheels,
+1. **Feel and characters** (done, below). 2. (done, below) **New look, new UI everywhere, ~40 handmade levels in 8 worlds** (each with its own toy: wheels,
 hooks, crumbling blocks, cannons, conveyors, ice, balloons, trains), 1-4 players, old 150 levels + their bots deleted, saves reset.
 3. **Silliness and launch**: poop button (boost, splat, slippery, chili rocket), golden coin + unlockable cosmetics, coin-stealing bird,
 minigames (Coin Scramble, Basketball, Last One Hanging), taunt, awards, music, full QA, push to main, check the live site, send the link.
@@ -19,6 +19,20 @@ minigames (Coin Scramble, Basketball, Last One Hanging), taunt, awards, music, f
 - Tests: stress inputs rewritten for the new stick, plus reach, crawl, liftFriend, grabArm, noHook. `chain` now judges a 0.25 s mean energy
   (rope whip trades energy for a few steps). `ledgeHeave` / `climb` / `fling` got wider ground. Old-control bots no longer run.
 - Needs human hands: how it feels on a real gamepad/keyboard, sound balance, old levels (not re-proven beatable with the new physics).
+
+### Remake Phase 2: new look, new UI, new levels (done)
+- **Levels**: 40 handmade one-screen stages (10.67 x 6 reach) in 8 worlds (`worlds.js`, `world-levels-1/2.js`), toys in `physics/toys.js` (hook, wheel,
+  crumble, belt, balloon, cannon, train; ice is a surface). 1-4 players; the finish needs everybody. Old 150 levels, co-op devices and bots deleted.
+- **Proof**: `tools/solver.js` plays each level alone (explore-and-return search, exact snapshots) and saves a solution; `--check` replays all 40. In
+  about 15 levels a very skilled search can also skip the toy (`--no-toys`); accepted, since the toy is the quicker way.
+- **Physics fixes** found by the solver: hands gripping spikes, grabbing from inside solid ground (catapult), swimming through air by waving, pulls
+  without a speed limit. By the smoke test: player 4 started inside the cannon (now `Builder.settle`, and a cannon only takes someone who has moved).
+- **Look**: flat layered backdrops (`backdrop.js`), 8 themes, toys, ground tiles painted at screen resolution. Yellow ring = grab me. Crayon removed.
+- **UI**: everything rewritten. Title, menu, lobby (press grab to join: 3 keyboards + 4 pads), one-screen world/level select with real pictures, results,
+  pause, settings, controls. Fonts Lilita One + Fredoka (OFL, `fonts/`). Saves: `dangle.v2.progress` (old progress is ignored).
+- **Speed**: backdrop layers cropped to what's visible; if the frame rate stays under ~38 fps the backdrop freezes into one picture (`slow` in game.js).
+- Checked in headless Chromium from file://: every screen, all levels, 3 devices at once (fake pad), odd window shapes, no console errors.
+- Needs human hands: difficulty curve for people, feel with 3-4 real players, real gamepads, other browsers, sound balance.
 
 Short entries only: what was built, what was tuned, known issues, constants changed.
 

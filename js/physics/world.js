@@ -94,13 +94,12 @@ window.Dangle = window.Dangle || {};
       b._px = b.position.x; b._py = b.position.y; b._pa = b.angle;
     }
     for (const p of W.players) {
-      if (p.dead) continue;
+      if (p.dead || p.captive) continue;      // (captive: sitting in a cannon)
       Dangle.Grab.update(W, p, c.STEP);
       P.preStep(W, p, c.STEP);
     }
     Dangle.Surfaces.preStep(W);
-    if (W.level && Dangle.Devices) Dangle.Devices.preStep(W);
-    if (W.level) Dangle.Hazards.preStep(W, c.STEP);
+    if (W.level) { Dangle.Toys.preStep(W, c.STEP); Dangle.Hazards.preStep(W, c.STEP); }
     M.Engine.update(W.engine, c.STEP * 1000);
     for (const p of W.players) if (!p.dead) P.guard(W, p);
     P.floorFriction(W, c.STEP);

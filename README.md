@@ -4,8 +4,8 @@ A 2D physics platformer for the browser: a blobby head with two stretchy arms. G
 yourself — and your friend — to the goal. Inspired by the *formula* of games like Heave Ho (a head, two arms,
 grab-and-swing physics), but every name, character, sound and piece of art here is original.
 
-Solo mode (one player) and local co-op (two players, one screen), 10 campaigns per mode, 75 levels per mode
-(150 levels in total).
+One to four players on one screen: 40 handmade levels in 8 worlds, each world with its own toy. Every level can be
+finished alone, and every level is sillier with friends.
 
 ## Playing it
 
@@ -20,57 +20,52 @@ internet connection needed once you have the files. There are two ways to run it
   code and don't want to fight cached JavaScript): `python tools/serve.py 8000`, then open
   `http://localhost:8000/`.
 
-No installation, no `npm install`, no accounts. Progress (unlocked campaigns, best times) is saved to your
+No installation, no `npm install`, no accounts. Progress (finished levels, best times) is saved to your
 browser's `localStorage`; if that's unavailable (private browsing, some embedded contexts), the game still
 plays fine, it just can't remember your progress between visits, and Settings tells you so.
 
 ## Controls
 
-**Solo, keyboard:** WASD or arrow keys aim your arms; `Q` = left glove grab, `E` = right glove grab. You can
-also aim with the mouse and grab with the left/right mouse buttons (toggle in Settings).
-
-**Co-op, keyboard:** player 1 is WASD + Q/E as above; player 2 is `I J K L` + `U`/`O`. Two people sharing one
-keyboard sometimes runs into how many keys it can register at once — a gamepad each is more comfortable.
-
-**Gamepad:** the left stick aims, the left and right triggers (or bumpers) grab. Plug in mid-game and it's
-picked up automatically; Settings lets you assign a specific pad to a specific player.
-
-**Either mode:** `Esc` or `P` (or Start on a pad) pauses; hold `R` for a moment to restart the level.
-
-Settings also has toggle-to-grab (tap instead of hold), a bigger grab tolerance ("assist"), reduced screen
-shake, and a volume slider for the game's sound.
-
-## Modes and campaigns
-
-| # | Campaign | Levels | Idea |
+| | Reach / swing | Left hand | Right hand |
 |---|---|---|---|
-| 1 | Sunny Meadow | 5 | Learn to grab, swing, heave |
-| 2 | Bamboo Grove | 5 | Vines, ropes, pendulums |
-| 3 | Lantern Caves | 5 | Dark, narrow swings |
-| 4 | Salt Flats | 5 | Long gaps, wind, crates |
-| 5 | Frozen Peaks | 5 | Ice and vertical climbs |
-| 6 | Tidal Ruins | 10 | Rising water, timed sections |
-| 7 | Clockwork Works | 10 | Moving platforms, timing |
-| 8 | Sky Islands | 10 | Trampolines, wind, big drops |
-| 9 | Ember Depths | 10 | Lava, no-grab walls |
-| 10 | The Big Dangle | 10 | Everything at once |
+| Keys 1 | `W A S D` | `Q` | `E` |
+| Keys 2 | `I J K L` | `U` | `O` |
+| Keys 3 | arrow keys | `,` | `.` |
+| Gamepad (up to 4) | left stick | left bumper / trigger | right bumper / trigger |
 
-Co-op has the same ten campaigns, redesigned so two players are genuinely needed: hold-open gates, counterweight
-lifts, crates too heavy to push alone, and gaps only crossed by climbing over your partner.
+Hold a grab button to hold on; the stick always means "go this way". On your own, any of these works. With friends, each
+person presses a grab button in the lobby to join on their own controls. Cheap keyboards can't register many keys at
+once, so for three or more people gamepads are more comfortable.
 
-Campaigns unlock in order as you finish the one before; levels within a campaign unlock in order too.
-`?dev=1` on the URL unlocks everything, for testing.
+`Esc` (or Start) pauses; hold `R` to start the level over. Settings has tap-to-grab, a helping hand (easier grabs),
+screen shake, mouse aiming, full screen and volume.
+
+## Worlds
+
+| # | World | Toy |
+|---|---|---|
+| 1 | Sunny Drop | Swinging hooks |
+| 2 | Funfair | Spinning wheels |
+| 3 | Crumble Canyon | Crumbling blocks |
+| 4 | Brrr Mountain | Slippery ice |
+| 5 | Gizmo Factory | Conveyor belts |
+| 6 | Balloon Bay | Balloons |
+| 7 | Cannon Cove | Cannons |
+| 8 | Midnight Express | Moving trains |
+
+Finish three levels in a world to open the next. Everybody has to be in the finish zone together. A star means nobody fell.
 
 ## Project layout
 
 ```
 index.html  css/style.css        entry point and styling
 js/lib/matter.min.js             vendored physics engine (offline, no CDN)
+fonts/                           Lilita One and Fredoka (SIL Open Font License)
 js/config.js                     every tunable number in the game, in one place
 js/core/                         loop, input, camera, characters, save data, audio
-js/physics/                      the player, grabbing, world geometry, level rules, co-op devices
-js/levels/                       level format, the segment library levels are built from, the 150 level defs
-js/render/                       the hand-drawn "crayon" look, scenery, characters, particles
+js/physics/                      the player, grabbing, world geometry, level rules, toys
+js/levels/                       level format and the 40 levels
+js/render/                       backdrops, ground, toys, characters, particles
 js/ui/                           menus, screens, HUD
 js/dev/                          physics stress-test harness (?stress=1)
 tools/                           Node scripts that check the game without a browser (see below)
@@ -83,19 +78,21 @@ There's no build step and nothing to install, but there is a battery of offline 
 folder, with Node installed:
 
 ```bash
-node tools/check-all.js          # runs everything below; must print "everything passes"
+node tools/check-all.js          # runs everything below and more; must print "everything passes"
 node tools/sim-test.js           # physics stress tests (grabbing, swinging, chains, tunneling, low frame rate...)
-node tools/lint-levels.js        # every level has a spawn, a goal, fair gap sizes, etc.
-node tools/level-smoke.js --all  # every level loads, can be finished, respawns correctly, and unloads cleanly
-node tools/level-bot.js          # scripted players cross every obstacle of all 150 levels
-node tools/coop-bots.js          # two scripted players cross each co-op obstacle; one alone can't
+node tools/solver.js --check     # replays a saved solution of every level, played by one player
+node tools/lint-levels.js        # spawns, finish zones, spikes and toys are where they should be
+node tools/level-smoke.js        # every level with 1-4 players: dying, coming back, finishing, unloading
 ```
 
 In the browser, `?dev=1` unlocks everything and adds a debug overlay (backtick toggles it), a live tuning panel,
-`L` to skip to the next level and `R` to restart. `?level=solo-3-2` jumps straight into a level, and
+`L` to skip to the next level and `R` to restart. `?level=w3-2&players=3` jumps straight into a level, and
 `?stress=1` opens the physics stress-test table.
 
-`docs/MASTER_PROMPT.md` is the full design specification, and `PROGRESS.md` is a running log of what was
+After changing a level or the physics, `node tools/solver.js <level>` plays it until it finds a way to the finish.
+`node tools/level-sheet.js out.png w3` draws a world's levels with their solutions.
+
+`docs/MASTER_PROMPT.md` is the original design specification (since remade), and `PROGRESS.md` is a running log of what was
 built in each development phase and why particular numbers were chosen.
 
 ## Credits

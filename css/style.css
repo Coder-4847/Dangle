@@ -1,9 +1,12 @@
-/* Warm cream base, matches the game's flat background. */
+/* Both fonts ship with the game (SIL Open Font License, see fonts/). */
+@font-face { font-family: 'Lilita One'; src: url('../fonts/lilita-one-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Fredoka'; font-weight: 600; src: url('../fonts/fredoka-latin-600-normal.woff2') format('woff2'); }
+
 html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #fdf0dc;
+  background: #2a2950;
 }
 
 canvas {

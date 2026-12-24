@@ -56,6 +56,8 @@ Dangle.config = {
   PULL_SIDE_CAP: 0.95,      // g, stick sideways: swings and pumps, but can't hold you out level
   PULL_LEVEL_CAP: 1.9,      // g, sideways when the grip is level or below: crawling, hauling in, vaulting
   CRAWL_SPEED: 430,         // px/s a hand-over-hand crawl along the ground tops out at
+  PULL_UP_SPEED: 520,       // px/s an up-pull tops out at
+  PULL_SIDE_SPEED: 700,     // px/s a side-pull tops out at (swinging downhill can still go faster)
   PULL_DOWN_CAP: 0.7,       // g, stick down: extra weight at the bottom of a swing
   PULL_TWO_HANDS: 0.6,      // each arm's share when both hands grip
   PULL_UP_REACH: 0.62,      // how far above the grip an up-pull carries the head (x REACH)
@@ -90,49 +92,33 @@ Dangle.config = {
   MAX_HAND_SPEED: 2400,     // < (24px wall + hand diameter)/2 per step: can't tunnel
 
   // --- Levels (Phase 3) ---
-  RESPAWN_DELAY_SOLO: 0.6,  // s between a death and coming back at the last checkpoint
+  RESPAWN_DELAY_SOLO: 0.6,  // s between a death and coming back
   RESPAWN_DELAY_COOP: 0.9,
   TRAMPOLINE_LAUNCH: 900,   // px/s upward on a fresh bounce (apex ~3.1 REACH)
   TRAMPOLINE_KEEP: 0.9,     // fraction of landing speed kept when it is faster than the launch
   WIND_LIFT: 1.15,          // default wind column lift, in g (net 0.15 g: a gentle float)
   WIND_DRAG: 1.5,           // 1/s turbulence inside a wind column: floats settle (top speed ~100 px/s), no bobbing
   KILL_DEPTH: 420,          // px below the lowest floor where falling players respawn
-  CHECKPOINT_SPACING: 5,    // REACH units of safe progress between auto checkpoints
-  PARTNER_SPAWN_LEAD: 1,    // REACH units a partner must be ahead of the checkpoint to respawn beside them
-  HEAVY_CRATE_SPEED: 80,    // px/s a two-player heavy crate slides while both push (co-op, physics/devices.js)
-  COOP_LIFT_SPEED: 110,     // px/s a counterweight lift rises while its handle is held
+  GOAL_HOLD: 0.45,          // s everybody must be in the finish zone together
 
-  // Level linter limits (tools/lint-levels.js). Distances are in REACH units. Each aid's limit is the widest span a
-  // scripted player crosses (tools/gap-bots.js, tools/segment-bots.js), kept a little inside what the bots managed
-  // (`segment-bots.js --probe` shows the margin). Real people are the final check: PROVISIONAL until playtested.
-  LINT: {
-    GAP_PLAIN_MAX: 0.9,     // plain pit: reach across, grab, mantle (tools/gap-bots.js: 0.9 works, 1.0 does not)
-    GAP_ROPE_MAX: 2.0,      // one pendulum rope over the pit (gap-bots.js crosses 1.7-2.2 with a simple release)
-    GAP_ROPES_STEP_MAX: 1.1,    // spacing between two ropes (tools/segment-bots.js crosses 0.9-1.1R, not 1.2R)
-    GAP_ROPES3_STEP_MAX: 1.0,   // spacing in a row of three or more (bots cross 0.9-1.0R, not 1.1R)
-    GAP_MOVER_MAX: 8,       // moving bridge (timing, not reach, is the limit)
-    GAP_COOP_MAX: 2.1,      // chain bridge: one hangs off the lip, the other climbs over (co-op bot crosses 2.1R, not 2.2R)
-    CHAIN_MIN: 2.0,         // ...and no narrower: a solo lip swing crosses 1.9R in 5-9 of 80 timings, 2.0-2.1R in 1
-    COOP_PLATE_MIN: 3,      // a plate or handle is this far from what it opens: one player can't do both
-    COOP_WALL_MIN: 1.6,     // a no-grab wall that needs the partner (a lone player's hand reaches 1.18R up it)
-    COOP_CRATE_RUN_MIN: 1.8,   // a heavy crate starts this far from its wall (its top can't reach the lip)
-    GAP_BEAM_MAX: 5.25,     // longest overhead beam (beamRun 4R + overhang = 5.2R crossed by the bots)
-    GAP_BEAM_SPAN_MAX: 3.5, // pit crossed by hanging from a helper beam (bots cross 1.2-3.5R)
-    WIND_RISE_MAX: 3.5,     // height a wind column carries you (bots climb 2.5-3.5R with it, not 4.5R)
-    SLOPE_MAX: 1.0,         // ice slope rise over its 3R run (bots climb 0.6-1.0R)
-    LIFT_H_MAX: 6,          // height a moving lift carries you (timing, not strength, is the limit)
-    TRAMP_RISE_MAX: 3.2,      // height a trampoline bounce clears (apex is ~3.1)
-    WALL_SOLO_MAX: 3.5,     // hand-over-hand climbable wall height (segment bots: 3.5R yes, 4R no)
-    STEP_UP_MAX: 1.1,       // vertical spacing between stacked ledges (tip to tip, diagonal reach)
-    LEDGE_TIP_GAP_MAX: 0.6, // sideways distance between stacked ledge tips
-    LEN_MIN: 12, LEN_MAX: 140,  // total level length
-    MIN_THICK: 24,          // thinner solids can be tunnelled
-    TIDE_SPEED: 85,         // px/s a solo player covers along a tide stretch (planning figure; the bot crawls ~90)
-    TIDE_CLIMB_BASE: 2.5,   // s to climb a wall at the end of a tide stretch: this + PER_R x its height in REACH
-    TIDE_CLIMB_PER_R: 2.2,
-    BOUNCE_H_MAX: 3.2,      // wall above a springboard pad that a bounce clears (apex ~3.1R; bots manage up to 4.6R)
-    BOUNCE_DROP: [0.8, 1.4],   // how far the pad may be below the ledge you drop from
-  },
+  // --- Toys (js/physics/toys.js) ---
+  ICE_HOLD: 1.0,            // s a grip on ice lasts
+  ICE_NUMB: 0.3,            // s before that hand can grab again
+  CRUMBLE_TIME: 0.9,        // s a touched block holds before it gives way
+  CRUMBLE_BACK: 2.6,        // s until it grows back
+  BALLOON_R: 30,
+  BALLOON_RISE: 125,        // px/s
+  BALLOON_DRIFT: 130,       // px/s the stick can steer it sideways
+  BALLOON_HOME: 170,        // px/s it floats back when let go
+  BALLOON_LIFE: 5,          // s of being held before it pops
+  BALLOON_BACK: 1.6,
+  CANNON_CATCH: 48,         // px from the breech that loads you
+  CANNON_LEN: 62,
+  CANNON_FUSE: 0.7,         // s before a fixed cannon fires
+  CANNON_WAIT: 3.2,         // s before a sweeping one fires on its own
+
+  // --- Stage: one level = one screen ---
+  STAGE_W: 1600, STAGE_H: 900,
 
   // --- Audio (Phase 10): synthesized Web Audio SFX, no files (js/core/audio.js). ---
   AUDIO_MASTER_TRIM: 0.85,     // overall headroom below the volume slider's 100%, so stacked sounds don't clip
@@ -143,9 +129,9 @@ Dangle.config = {
   SCREEN_SHAKE: true,       // subtle shake on big impacts (a Settings toggle in Phase 5)
 
   // --- Camera ---
-  CAM_MIN_W: 1250,          // world units always visible horizontally
-  CAM_MIN_H: 780,
-  CAM_MAX_W: 2000,          // co-op zoom-out limit; beyond it an arrow points at the player
+  CAM_MIN_W: 1600,          // world units always visible horizontally
+  CAM_MIN_H: 900,
+  CAM_MAX_W: 2200,          // co-op zoom-out limit; beyond it an arrow points at the player
   CAM_MAX_H: 1250,
   CAM_MARGIN: 260,
   CAM_SMOOTH: 6,            // 1/s follow speed

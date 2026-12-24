@@ -48,6 +48,8 @@ window.Dangle = window.Dangle || {};
       footT: 0,                   // same with a longer memory, for deciding who lifts whom
       holdT: 0,                   // s the current grip on the world has lasted
       flingT: 0,                  // >0 for a moment after a well-timed release
+      moved: false,               // has touched the controls since (re)appearing: nobody is swallowed by a cannon asleep
+      captive: false,             // sitting in a cannon (physics/toys.js drives the bodies)
       heaving: false,             // lifting a friend or crate this step
     };
     p.head = M.Bodies.circle(x, y, c.HEAD_RADIUS, { label: 'head', collisionFilter: filter, restitution: 0 });
@@ -126,6 +128,9 @@ window.Dangle = window.Dangle || {};
     return clamp(f, -cap * c.PULL_BRAKE, cap);
   }
 
+  // Arms are strong but not fast: the pull fades as the body nears top speed, so a heave is a climb, not a catapult.
+  function taper(v, top) { return clamp((top - v) / (0.4 * top), 0, 1); }
+
   function gripForce(p, i, blend, share, standing, out) {
     const c = cfg();
     const a = p.aim, H = p.head, hand = p.hands[i];
@@ -141,9 +146,10 @@ window.Dangle = window.Dangle || {};
       const hang = clamp(ry / (0.5 * c.REACH), 0, 1);     // 0 = the grip is level with us or lower: a full-strength shove
       let cap = c.PULL_LEVEL_CAP + (c.PULL_SIDE_CAP - c.PULL_LEVEL_CAP) * hang;
       if (standing) cap *= clamp(2 - 2 * s * velX(H) / c.CRAWL_SPEED, 0, 1);   // brisk on the ground, not a rocket
+      cap *= taper(s * vx, c.PULL_SIDE_SPEED);
       out.x = s * pull(c.PULL_SIDE_REACH * c.REACH - s * rx, s * vx, cap * g * sx);
     }
-    if (a.dy < -0.15) out.y = -pull(c.PULL_UP_REACH * c.REACH + ry, -vy, c.PULL_UP_CAP * g * Math.pow(sy, 0.6));
+    if (a.dy < -0.15) out.y = -pull(c.PULL_UP_REACH * c.REACH + ry, -vy, c.PULL_UP_CAP * g * Math.pow(sy, 0.6) * taper(-vy, c.PULL_UP_SPEED));
     else if (a.dy > 0.15) out.y = pull(c.PULL_SIDE_REACH * c.REACH - ry, vy, c.PULL_DOWN_CAP * g * sy);
   }
 
@@ -210,7 +216,8 @@ window.Dangle = window.Dangle || {};
       } else {
         // In free flight only part of the sideways reaction reaches the head, so reaching for your landing
         // doesn't rob a fling of its distance (over a whole reach-and-stop it still averages out to nothing).
-        if (gripping || !standing) H.force.x -= fx * f * (flying ? c.AIR_REACTION : 1);
+        // And it may only ever slow you down: throwing your arms back is no way to swim through the air.
+        if (gripping || !standing) H.force.x -= fx * f * (!flying ? 1 : fx * hvx > 0 ? c.AIR_REACTION : 0);
         // ...and planted: flicking your arms about doesn't hop you off the ground.
         H.force.y -= (standing && !gripping ? Math.min(fy, c.GRAVITY * c.BLOCKED_ARM_CAP) : fy) * f;
       }
@@ -400,13 +407,14 @@ window.Dangle = window.Dangle || {};
       const dynamic = !other.isStatic;
       let ovx = 0, ovy = 0;
       if (other.dg && other.dg.mover) { ovx = other.dg.mover.vx; ovy = other.dg.mover.vy; }
+      else if (other.dg && other.dg.belt) ovx = other.dg.belt;          // conveyor: the surface moves, not the body
       else if (dynamic) { ovx = velX(other); ovy = velY(other); }
       const tx = -ny;
       const ty = nx;
       const bvx = velX(body);
       const bvy = velY(body);
       const vt = (bvx - ovx) * tx + (bvy - ovy) * ty;
-      if (body.dg.kind === 'head' && Math.abs(vt) < c.HEAD_STICK_SPEED && grip === c.HEAD_GRIP) grip = c.HEAD_STICK;   // planted
+      if (body.dg.kind === 'head' && Math.abs(vt) < c.HEAD_STICK_SPEED && (grip === c.HEAD_GRIP || other.dg.belt)) grip = c.HEAD_STICK;   // planted
       let dv = Math.min(Math.abs(vt), grip * c.GRAVITY * up * dt);
       if (dv <= 0) continue;
       const sgn = vt > 0 ? 1 : -1;
@@ -442,12 +450,14 @@ window.Dangle = window.Dangle || {};
     Dangle.World.teleport(p.hands[1], x + c.ARM_RELAX_X, y + c.ARM_RELAX_Y);
     p.tilt = p.tiltPrev = p.tiltVel = 0;
     p.holdT = p.flingT = 0;
+    p.captive = p.moved = false;
+    p.grab[0].numbT = p.grab[1].numbT = 0;
     p.standT = 0.1;                 // respawned just above the floor: braced at once, so held input doesn't shove you
     solid(p.hands[0], true); solid(p.hands[1], true);
     p.popT = 0.4;
   }
 
-  // Immediate reset at p.spawn (sandbox and tests).
+  // Immediate reset at p.spawn (tests).
   function respawn(W, p) {
     place(W, p, p.spawn.x, p.spawn.y);
     p.respawns++;

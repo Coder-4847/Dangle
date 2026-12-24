@@ -176,7 +176,7 @@ window.Dangle = window.Dangle || {};
   }
 
   function draw(ctx, W, alpha) {
-    for (const p of W.players) if (!p.dead) drawPlayer(ctx, W, p, alpha);
+    for (const p of W.players) if (!p.dead && !p.captive) drawPlayer(ctx, W, p, alpha);
   }
 
   function faceOf(p) { const s = fx.get(p); return s ? s.face : 'idle'; }
@@ -211,7 +211,7 @@ window.Dangle = window.Dangle || {};
         ctx.translate(hands[i].x, hands[i].y);
         ctx.rotate(a);
         if (Math.cos(a) < 0) ctx.scale(1, -1);
-        Dangle.CharArt.drawHand(ctx, i, opts.closed ? 1 : 0, Dangle.config.HAND_RADIUS);
+        Dangle.CharArt.drawHand(ctx, i, (Array.isArray(opts.closed) ? opts.closed[i] : opts.closed) ? 1 : 0, Dangle.config.HAND_RADIUS);
         ctx.restore();
       }
     }

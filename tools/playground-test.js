@@ -20,7 +20,7 @@
     // Hand over hand along the ground until x.
     function crawl(p, x) {
       const X = p.head.position.x, ahead = (i) => p.hands[i].position.x - X;
-      const w = [0, 1].map((i) => (p.grab[i].pin ? ahead(i) > -25 : ahead(i) > 90 && !(p.grab[1 - i].pin && ahead(1 - i) > 0)));
+      const w = [0, 1].map((i) => (p.grab[i].pin ? ahead(i) > -25 : ahead(i) > (s.t > 2.5 ? 25 : 90) && !(p.grab[1 - i].pin && ahead(1 - i) > 0)));
       set(p, 1, 0.15, w[0], w[1]);
       return X > x;
     }
@@ -58,26 +58,26 @@
       set(p, Math.abs(vx) < 12 ? (p.input.aimX || 1) : Math.sign(vx), 0, p.grab[0].pin, p.grab[1].pin);
       return false;
     }
-    const x = (u) => u * R;
+    const x = (u) => (u + 2.4) * R, y = (u) => (u + 6.4) * R;           // the playground's own origin (see its file)
     const land = (p, minX, y) => { set(p, 1, 0, false, false); return p.head.position.x > minX && Dangle.Player.velY(p.head) < 5 && p.head.position.y > y - 40 && p.head.position.y < y; };
     const steps = [
       (p) => crawl(p, x(1.2) - 60),
-      (p) => hold(p, x(1.75), x(-0.8)), (p) => hold(p, x(3.0), x(-1.15)), (p) => hold(p, x(4.25), x(-0.95)), (p) => hold(p, x(5.5), x(-1.2)),
-      (p) => fling(p, x(6.9), x(8), 0),
-      (p) => land(p, x(6.6), 0),
+      (p) => hold(p, x(1.75), y(-0.8)), (p) => hold(p, x(3.0), y(-1.15)), (p) => hold(p, x(4.25), y(-0.95)), (p) => hold(p, x(5.5), y(-1.2)),
+      (p) => fling(p, x(6.9), x(8), y(0)),
+      (p) => land(p, x(6.6), y(0)),
       (p) => crawl(p, x(8.4) - 60),
-      (p) => climb(p, x(-3), x(8.4)),
+      (p) => climb(p, y(-3), x(8.4)),
       (p) => { set(p, 0, 0); return s.t > 0.5; },
       (p) => { const rope = s.W.ropes[0].bodies; const b = rope[rope.length - 2].position; return hold(p, b.x, b.y, 60) && s.t > 0.3; },
-      (p) => fling(p, x(12.1), x(13.3), x(-2.7)),
-      (p) => land(p, x(11.7), x(-2.7)),
+      (p) => fling(p, x(12.1), x(13.3), y(-2.7)),
+      (p) => land(p, x(11.7), y(-2.7)),
       (p) => { set(p, 0, 0); return s.t > 0.6; },
       (p) => crawl(p, x(14) - 60),
-      (p) => hold(p, x(14.85), x(-3.5) + 13, 60),
-      (p) => fling(p, x(17.9), x(19.2), x(-1.6)),
-      (p) => land(p, x(17.4), x(-1.6)),
-      (p) => crawl(p, x(19.6)),
-      (p) => climb(p, x(-3.7), x(20.9)),
+      (p) => hold(p, x(14.85), y(-3.5) + 13, 60),
+      (p) => fling(p, x(17.9), x(19.2), y(-1.6)),
+      (p) => land(p, x(17.4), y(-1.6)),
+      (p) => crawl(p, x(19.45)),
+      (p) => climb(p, y(-3.7), x(20.9)),
       (p) => { crawl(p, 1e9); return false; },
     ];
     return {
@@ -93,8 +93,8 @@
   const path = require('path');
   global.window = global;
   global.Matter = require('../js/lib/matter.min.js');
-  for (const f of ['config', 'core/characters', 'physics/world', 'physics/grab', 'physics/player', 'physics/surfaces', 'physics/hazards', 'physics/devices',
-    'levels/builder', 'levels/segments', 'levels/levels', 'levels/themes', 'levels/playground', 'levels/loader']) require(path.join('..', 'js', f + '.js'));
+  for (const f of ['config', 'core/characters', 'physics/world', 'physics/grab', 'physics/player', 'physics/surfaces', 'physics/hazards', 'physics/toys',
+    'levels/builder', 'levels/levels', 'levels/playground', 'levels/loader']) require(path.join('..', 'js', f + '.js'));
   const G = global.Dangle, verbose = process.argv.includes('-v');
   const W = G.Level.load(G.Levels.spec('playground'), 1);
   const bot = makeBot(G), p = W.players[0];
