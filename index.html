@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dangle</title>
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    // The game is many small files. If the network drops one, nothing works: load the page again (three tries at most).
+    (function () {
+      var KEY = 'dangle.reloads', n = 0, failed = false;
+      try { n = +sessionStorage.getItem(KEY) || 0; } catch (e) { n = 3; }
+      window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') failed = true; }, true);
+      window.addEventListener('load', function () {
+        try { if (!failed) sessionStorage.removeItem(KEY); else if (n < 3) { sessionStorage.setItem(KEY, n + 1); setTimeout(function () { location.reload(); }, 400 * (n + 1)); } } catch (e) { /* no storage: leave it */ }
+      });
+    })();
+  </script>
 </head>
 <body>
   <canvas id="game"></canvas>
